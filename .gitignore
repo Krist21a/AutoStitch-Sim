@@ -1,0 +1,9 @@
+.venv*/
+runs/
+__pycache__/
+.pytest_cache/
+assets/raw/
+models/generated/
+datasets/
+.env
+MUJOCO_LOG.TXT
