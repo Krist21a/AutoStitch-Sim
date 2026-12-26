@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
-export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
+# Use the desktop GLX provider. Forced PRIME offload can present black frames on NVIDIA-only X11.
 mode=${1:-s1}
 if (( $# )); then shift; fi
 case "$mode" in

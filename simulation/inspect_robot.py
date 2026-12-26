@@ -13,6 +13,29 @@ from .sources import ROOT
 from .views import camera, options
 
 
+def install_camera_controls(window, model, current_camera):
+    """Use GLFW window units for cursor deltas, including on scaled displays."""
+    last = glfw.get_cursor_pos(window)
+
+    def cursor(win, x, y):
+        nonlocal last
+        dx, dy = x - last[0], y - last[1]
+        last = x, y
+        height = max(1, glfw.get_window_size(win)[1])
+        for button, action in [
+            (glfw.MOUSE_BUTTON_LEFT, mj.mjtMouse.mjMOUSE_ROTATE_V),
+            (glfw.MOUSE_BUTTON_RIGHT, mj.mjtMouse.mjMOUSE_MOVE_V),
+        ]:
+            if glfw.get_mouse_button(win, button):
+                mj.mjv_moveCamera(model, action, dx / height, dy / height, current_camera())
+
+    def scroll(win, x, y):
+        mj.mjv_moveCamera(model, mj.mjtMouse.mjMOUSE_ZOOM, 0, 0.05 * y, current_camera())
+
+    glfw.set_cursor_pos_callback(window, cursor)
+    glfw.set_scroll_callback(window, scroll)
+
+
 def run(control=None):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
@@ -101,25 +124,7 @@ def run(control=None):
         ):
             keys.add(k)
 
-    last = [0, 0]
-
-    def cursor(win, x, y):
-        dx, dy = x - last[0], y - last[1]
-        last[:] = [x, y]
-        for button, action in [
-            (0, mj.mjtMouse.mjMOUSE_ROTATE_V),
-            (1, mj.mjtMouse.mjMOUSE_MOVE_V),
-        ]:
-            if glfw.get_mouse_button(w, button):
-                mj.mjv_moveCamera(m, action, dx / 800, dy / 800, scene, cams[view])
-
-    glfw.set_cursor_pos_callback(w, cursor)
-    glfw.set_scroll_callback(
-        w,
-        lambda w, x, y: mj.mjv_moveCamera(
-            m, mj.mjtMouse.mjMOUSE_ZOOM, 0, -0.05 * y, scene, cams[view]
-        ),
-    )
+    install_camera_controls(w, m, lambda: cams[view])
     glfw.set_key_callback(w, key)
     glfw.set_window_focus_callback(w, stop)
     directory = ROOT / "runs" / ("s2" if ctrl else "s1") / str(time.time_ns())
