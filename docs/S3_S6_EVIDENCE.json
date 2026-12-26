@@ -1,0 +1,485 @@
+{
+  "simulation_only": true,
+  "root": "runs/experiments",
+  "runs": {
+    "s3-brake": {
+      "stage": "s3",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 3727,
+      "sim_s": 37.269999999999584,
+      "min_gap_mm": 4.623217533522243,
+      "max_rcm_mm": [
+        2.317002985477891e-05,
+        6.955510685723807e-05
+      ],
+      "samples_by_contact": {
+        "none": 2300,
+        "L": 653,
+        "R": 673,
+        "LR": 101
+      },
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "result.json": "22aa9e65a3551d28c75b85e0223ad16339751010ab431336198deabd1b3e0f10",
+        "setup.json": "f96e1284f82d63bc73eb8b855be06ab17bf7493641b96a2de580508ffe385727",
+        "steps.jsonl": "569be54f2a931a0d529af0a61f1736b0e093f1e9c20213f91b2ae5a56653fbb5"
+      }
+    },
+    "s4-brake": {
+      "stage": "s4",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 3936,
+      "sim_s": 39.360000000002145,
+      "min_gap_mm": 4.623217533522243,
+      "max_rcm_mm": [
+        2.317002985477891e-05,
+        6.955510685723807e-05
+      ],
+      "samples_by_contact": {
+        "none": 2299,
+        "L": 861,
+        "R": 675,
+        "LR": 101
+      },
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "result.json": "f1bb58703042173f48efdc00907a011ac53ffa12daf2804253e27d3f8fee08d6",
+        "setup.json": "d655b384b25fa3e2e918d5e17e8b25ac74b201465d83c76722318e4ae0603ed4",
+        "steps.jsonl": "ddacfbcc4bee7ecd7463961f47e2550568c220bc7091ec8e23ef09e15dfa2efb"
+      }
+    },
+    "s5-brake": {
+      "stage": "s5",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8390,
+      "sim_s": 83.89999999998678,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011620592847616851,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3938,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.19709388020680807,
+        0.37599271489138686
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "285bbce65c9da2488c5339c22bc21dd5e86fc8e0ffce8a51e28940c6c0426f08",
+        "result.json": "e6b51b9678c2b9b1f7fc606f912a83b0f2cf496193fbca3270f5a6fdee9b9e8f",
+        "setup.json": "6fb50d693c8c5301f97ff94ec76d025cfeb0efcfe18742e28de646aac1c5a243",
+        "steps.jsonl": "c449c6020f400b730cf340bc62c57e91998eb9ce8292f902045b542cf6f9db5e"
+      }
+    },
+    "s6-brake": {
+      "stage": "s6",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8400,
+      "sim_s": 83.99999999998661,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011620592847616851,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3948,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.19704659163868876,
+        0.37607707561908477
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "468185a24b030104a4c51308b4201d8360d5a89e98aa47ce3df338f012c37198",
+        "result.json": "0195fd05437a1dec6457f180d9200a2fad725d8f8f27fa3e145d9129d9652fb6",
+        "setup.json": "002f0a449d34bfbce5689a36996e4e84eb9a034cafed17db44b214db79eac912",
+        "steps.jsonl": "93f524805cc1e03e7240d873f64edf020e2c2e7eca979afc951cd43ce695258a"
+      }
+    },
+    "s5-stress_shift": {
+      "stage": "s5",
+      "scenario": "shift",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8428,
+      "sim_s": 84.27999999998589,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011561559379886275,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3976,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.19700718112443613,
+        0.37522400622464797
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "65767b377b84cb821ec92f01f128e1237f98ca888884bf1d77e90a7e0e2962ff",
+        "result.json": "35d44e097aafeb077c3837953d210c6fa55fec7ed58976954c6f5a66753a306c",
+        "setup.json": "ecb8ac47d4d13bfff2efbedceae4d8a9043da7aa4784ac6215301733953b8a15",
+        "steps.jsonl": "886409b0a66f9c1256fdc119932716a3338db925865ccfb46f6b6f44058380f9"
+      }
+    },
+    "s6-brakeshift": {
+      "stage": "s6",
+      "scenario": "shift",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8590,
+      "sim_s": 85.8999999999827,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011655959742548965,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 4141,
+        "R": 1888,
+        "LR": 67
+      },
+      "hole_errors_mm": [
+        0.24749169722693637,
+        0.4326080200513049
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "41d17fbb47d85d83cf0914679569ea756590734fa4485c2ad9786023b0b88bf8",
+        "result.json": "e7ef417ed8014bef4575506542b2679a317d75222ef9324484ea8370c9f98914",
+        "setup.json": "d3cc70970bf33649efac053f8c89fa6c82110370f2528673430cbe796f00218a",
+        "steps.jsonl": "28783c530d32042b476c30b1a41aa0593e437e0fbe699cb51588714b4a7a36d9"
+      }
+    },
+    "s6-stress_noise": {
+      "stage": "s6",
+      "scenario": "noise",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8400,
+      "sim_s": 83.99999999998661,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011620592847616851,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3948,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.19704659163868876,
+        0.37607707561908477
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "468185a24b030104a4c51308b4201d8360d5a89e98aa47ce3df338f012c37198",
+        "result.json": "de4465896f1897850860ee79dbfffc6ba782666827239a0b2523336cacbb80dc",
+        "setup.json": "85e09e2a47fcb3fc18eff93fe9306a4ff236c8da009df2d4d2487b4664cb808d",
+        "steps.jsonl": "04044d224e26aba516695a3d146550c23bf7302e14519c0792f355a9ece03f40"
+      }
+    },
+    "s6-stress_stiff": {
+      "stage": "s6",
+      "scenario": "stiff",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8400,
+      "sim_s": 83.99999999998661,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011620592847616851,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3948,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.18484934990943944,
+        0.3499583657762403
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "ff5c8f7792badb6309630c8cc6b0584b8f2bff7770ecc9564d3641b47638a6e9",
+        "result.json": "50467349c7860ce118481b6433ce2b86b2a299aea708515226e377978d3d9c92",
+        "setup.json": "5325ecbd70f16bba7b3905961b420b77b2e62c1f08ee6ab774677fba5788dcba",
+        "steps.jsonl": "cf28021c52aebe9ed78d488f1e738422088694cebd69e8257ca9c9a8c7f0a913"
+      }
+    },
+    "s6-stress_blind": {
+      "stage": "s6",
+      "scenario": "occluded",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "Optical stop - need three stereo markers",
+      "ticks": 2787,
+      "sim_s": 27.869999999995766,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        3.0154602724823298e-05,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 293,
+        "R": 0,
+        "LR": 0
+      },
+      "motion_complete": false,
+      "audit_passed": false,
+      "audit_failures": [
+        "motion did not finish",
+        "controller stop",
+        "missing ordered transfer",
+        "final receiver",
+        "sheet 0 missing or repeated crossing",
+        "sheet 1 missing or repeated crossing"
+      ],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "040c68de7ee97d61ad3eb00e54694b75241f206292767fb5e71ad254c5d07c8b",
+        "result.json": "8dd6463afe4e0cbb72cc58cb2fe28c26fbedea1ff2b4284deb03bad2557f25ff",
+        "setup.json": "c24634aed625003d9f7fa06a6d1d98b40320649d776d7e0c9487f6043bf4a294",
+        "steps.jsonl": "85ef118803ead458cdbc236780f7a625ebff57292fff6f8f45f23d2b02deae74"
+      }
+    },
+    "s6-stress_slow": {
+      "stage": "s6",
+      "scenario": "nominal",
+      "speed": 1,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 14479,
+      "sim_s": 144.78999999996364,
+      "min_gap_mm": 3.9996891758612705,
+      "max_rcm_mm": [
+        2.0858851253606994e-05,
+        2.511909692156384e-05
+      ],
+      "samples_by_contact": {
+        "none": 4460,
+        "L": 6842,
+        "R": 3121,
+        "LR": 56
+      },
+      "hole_errors_mm": [
+        0.19380989129446555,
+        0.3713550937683652
+      ],
+      "motion_complete": true,
+      "audit_passed": false,
+      "audit_failures": [
+        "interrupted opposing pad confirmation"
+      ],
+      "unconfirmed_ticks": 9,
+      "sha256": {
+        "end.npz": "ceb32d4ed7c55ddf49dfe976a4335cb1a5363efffdb62471fde0135126630561",
+        "result.json": "ff47cbab5fefd3b934f6a49ea7e9ec9498fe9dd26a105c8db18051cbc3156db6",
+        "setup.json": "43b3912fd6659a5480c41711e4e2d9dda36fc22381fb7a5716b3d0787954528a",
+        "steps.jsonl": "d53a62b25a15d6a11ec71193386afde82f747742533f933d7285ecd89100847a"
+      }
+    },
+    "s6-precision": {
+      "stage": "s6",
+      "scenario": "nominal",
+      "speed": 1,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 14799,
+      "sim_s": 147.98999999997892,
+      "min_gap_mm": 3.9996891758612705,
+      "max_rcm_mm": [
+        2.0858851253606994e-05,
+        2.511909692156384e-05
+      ],
+      "samples_by_contact": {
+        "none": 4451,
+        "L": 7166,
+        "R": 3120,
+        "LR": 62
+      },
+      "hole_errors_mm": [
+        0.19380989129446555,
+        0.3713550937683652
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "789d0e2eea57334b8c47828d43aac74ee69043f3154404da9afa2860b57b2fdd",
+        "result.json": "76627ca31d19946f62c43256323d2e4ac97b448bec2131abc676fc0cdc43aa63",
+        "setup.json": "7e9bfc78d854386e492cfe6d86b16d5b8446020097e795bf8bae53a243ce6179",
+        "steps.jsonl": "64c75efd9dc2c90c9cfc36e82bc76bf740cef193a3a5f50d53eb0c9864ac384d"
+      }
+    },
+    "s6-final": {
+      "stage": "s6",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 8400,
+      "sim_s": 83.99999999998661,
+      "min_gap_mm": 3.9996767544027803,
+      "max_rcm_mm": [
+        0.00011620592847616851,
+        9.956106219049703e-05
+      ],
+      "samples_by_contact": {
+        "none": 2494,
+        "L": 3948,
+        "R": 1888,
+        "LR": 70
+      },
+      "hole_errors_mm": [
+        0.19704659163868876,
+        0.37607707561908477
+      ],
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "end.npz": "468185a24b030104a4c51308b4201d8360d5a89e98aa47ce3df338f012c37198",
+        "result.json": "84bbb357d84707ec9db6cff2491c0bab95d2052e7be6a231111b21fbf8a63f02",
+        "setup.json": "ae31b523ebdc28d933bd7889f1ef6407ba248c946f99f1d241b320efb7f7d380",
+        "steps.jsonl": "93f524805cc1e03e7240d873f64edf020e2c2e7eca979afc951cd43ce695258a"
+      }
+    },
+    "s4-gated": {
+      "stage": "s4",
+      "scenario": "nominal",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "",
+      "ticks": 3936,
+      "sim_s": 39.360000000002145,
+      "min_gap_mm": 4.623217533522243,
+      "max_rcm_mm": [
+        2.317002985477891e-05,
+        6.955510685723807e-05
+      ],
+      "samples_by_contact": {
+        "none": 2299,
+        "L": 861,
+        "R": 675,
+        "LR": 101
+      },
+      "motion_complete": true,
+      "audit_passed": true,
+      "audit_failures": [],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "audit.json": "4407b6989544a622f551a54531dff920dfcac5c4f3ec0263b8147296523a7164",
+        "result.json": "c6cb39e8ec5bb596cd9d666ad413670f39885d7d54980c2760afff534d4f2631",
+        "setup.json": "5941e12002953bf1ea90fcfb2d5f7559c4171af19e88a061f690a14eb6cf90d7",
+        "steps.jsonl": "ddacfbcc4bee7ecd7463961f47e2550568c220bc7091ec8e23ef09e15dfa2efb"
+      }
+    },
+    "s4-gated_loss": {
+      "stage": "s4",
+      "scenario": "occluded",
+      "speed": 2,
+      "seed": 260909,
+      "failure": "Vision stop - need three stereo markers",
+      "ticks": 2139,
+      "sim_s": 21.389999999999223,
+      "min_gap_mm": 4.623217533522243,
+      "max_rcm_mm": [
+        2.317002985477891e-05,
+        6.955510685723807e-05
+      ],
+      "samples_by_contact": {
+        "none": 1853,
+        "L": 286,
+        "R": 0,
+        "LR": 0
+      },
+      "motion_complete": false,
+      "audit_passed": false,
+      "audit_failures": [
+        "motion did not finish",
+        "controller stop",
+        "missing ordered transfer",
+        "release"
+      ],
+      "unconfirmed_ticks": 0,
+      "sha256": {
+        "audit.json": "ea4465152a429cf3fd85a289f5f888ef00b2718a34632322c25bdf393cce9413",
+        "result.json": "e2706a7faf1f1312a71ca4d5eb06ead07abc8c4947a6bbe600d46891766b9f27",
+        "setup.json": "ef35c4ca51850d987f806bb830689e5e7c235db415d7058eaf06f9a6ec98daa3",
+        "steps.jsonl": "9981476d2c541b4688240dfc322b8e5f159de8eac1d7b64d47f877dd274bcdfa"
+      }
+    }
+  },
+  "local_file_sha256": {
+    "runs/experiments/scene.json": "1cd9b5c4a67a595661e2115199a717bc7d31b35c4a56a46e6e0e9a18355ddd46",
+    "runs/experiments/tests-final.log": "1b572fb4ced7dea16b0d14a784ea2ba9badf4ee5293945d39a0873b74150be82",
+    "runs/experiments/ip1/trials.jsonl": "860868751cc3a5ad83cefa893fdd2c632c9f715f2865b2c921b22518aae32ecb",
+    "runs/experiments/audit-all.jsonl": "90c493632316d8e30a4369bc1c05361398dc8043e0b6ec93f64233a50a1706f0",
+    "runs/experiments/keyframes/observations.jsonl": "86cc3720a67c97b349f129ecaabea823b2ed1f22c203b87dbd44cc946f4b93c2",
+    "runs/experiments/keyframes/summary.json": "20a0e2f326a6840a186ce0810d5c82defb295ccdecf95797718ea81b6b1bd22e",
+    "runs/experiments/review.html": "edf89e432936555b5799fabe8ccea6767b2dfc880eee45fb3b47fd388677e4d5",
+    "runs/display/s6-live-end-full.png": "83382330e9ec75fd73a2ffe5508ddb5cbe4f9f1fd6c9138aca84376544ba88a5",
+    "runs/s6/1798295314596821432/events.jsonl": "1a3a30a5d0b8d265ca6333bb01e049a2b7b967887e1fecabfd8874f0d9b908d5"
+  }
+}
