@@ -12,6 +12,7 @@ from PIL import Image
 from perception.stereo import Stereo
 from simulation.backend import raw
 from simulation.needle import geometry
+from simulation.pad_plan import START
 from simulation.sources import CAM, SCENE, asset, baseline, sha
 from simulation.wound import height, rows
 
@@ -134,7 +135,11 @@ def audit(folder):
         geometry()[2],
         fit_disk=setup.get("fit_disk", False),
     )
+    localization = []
     for j, m in enumerate(obs):
+        if m.get("fault"):
+            check(False, "optical veto " + m["phase"])
+            continue
         check(
             m["sequence"] == j
             and m["phase"] == log[m["step"]]["command_phase"]
@@ -143,6 +148,17 @@ def audit(folder):
         )
         rgb = np.asarray(Image.open(folder / f"{m['step']:05}-stereo.png"))
         fit = camera.observe(np.split(rgb, 2, axis=1))
+        estimate = np.asarray(m["pose"])
+        estimated_tip = estimate[:3, :3] @ geometry()[2][0] + estimate[:3, 3]
+        measured = tip[m["step"]]
+        localization.append(
+            {
+                "step": m["step"],
+                "fused_tip_mm": float(1000 * np.linalg.norm(estimated_tip - measured)),
+                "rgb_tip_mm": float(1000 * np.linalg.norm(fit.xyz[0] - measured)),
+                "reprojection_px": float(fit.rms),
+            }
+        )
         check(
             np.array_equal(fit.used, m["markers"])
             and abs(fit.rms - m["rms_px"]) < 1.0e-6,
@@ -150,8 +166,10 @@ def audit(folder):
         )
     for i, o in enumerate(origins):
         label = str(i + 1)
-        aim = [x for x in obs if x["phase"] == label + " Aim R"]
-        ret = [x for x in obs if x["phase"] == label + " Aim return"]
+        aim = [x for x in obs if x["phase"] == label + " Aim R" and not x.get("fault")]
+        ret = [
+            x for x in obs if x["phase"] == label + " Aim return" and not x.get("fault")
+        ]
         check(
             len(aim) >= 2
             and bool(ret)
@@ -193,26 +211,20 @@ def audit(folder):
             and np.max(np.linalg.norm(line[matched] - tail_pts, axis=1)) < 1.0e-6,
             label + " thread not retained",
         )
+        initial = o + Rotation.from_euler("y", START).apply(
+            [np.linalg.norm(geometry()[2][0]), 0, 0]
+        )
+        before_after = [
+            1000 * float(np.linalg.norm(tip[x["step"]] - initial))
+            for x in (aim[0], aim[-1])
+        ]
+        check(before_after[1] < before_after[0], label + " failed to reduce tip error")
         summaries.append(
             dict(
                 row=i + 1,
                 aim_mm=[x["residual_mm"] for x in aim],
                 return_mm=[x["residual_mm"] for x in ret],
-                tip_before_after_mm=[
-                    float(
-                        np.linalg.norm(
-                            tip[x["step"]]
-                            - (
-                                o
-                                + Rotation.from_euler("y", 0.63).apply(
-                                    [np.linalg.norm(geometry()[2][0]), 0, 0]
-                                )
-                            )
-                        )
-                        * 1000
-                    )
-                    for x in (aim[0], aim[-1])
-                ],
+                tip_before_after_mm=before_after,
                 tip_steps=ti[section].tolist(),
                 tail_steps=ei[section].tolist(),
                 planned_error_mm=drift.tolist(),
@@ -232,6 +244,8 @@ def audit(folder):
         sim_s=log[-1]["sim_s"],
         exposures=len(obs),
         transitions=sequence,
+        interrupted_ticks=int(np.sum(~held.any(axis=1))),
+        optical_errors=localization,
         max_rcm_mm=values("rcm_mm").max(axis=0).tolist(),
         min_gap_mm=float(values("gap_mm").min()),
         peak_pad_N=load.max(axis=0).tolist(),

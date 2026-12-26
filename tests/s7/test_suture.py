@@ -88,3 +88,28 @@ def test_interlock_vetoes_empty_motion():
     ctrl.index = ctrl.actions.index("Drive R")
     ctrl.complete_goal(ctrl.plan[ctrl.index])
     assert ctrl.fault == "Incomplete pad traversal" and ctrl.completed == 0
+
+
+def test_guide_braking_and_donor_preload():
+    b = PadBench()
+    nominal = b.limits.copy()
+    ctrl = RunningSuture(b)
+    # Exercise the local controller guard without modifying either bare
+    # slide's catalogue limits or the previous S2 controller.
+    assert np.all(ctrl.c.limit[6::11, 1] == 0.154)
+    assert not np.shares_memory(ctrl.c.limit, b.limits)
+    assert np.array_equal(nominal, b.limits)
+    ctrl.index = ctrl.actions.index("Align R")
+    approach = ctrl.plan[ctrl.index]
+    q = b.observe()
+    q[:, 10] = approach.grip
+    before = approach.grip[0]
+    b.needle.load[:] = [0.035, 0.037, 0.0, 0.0]
+    cmd, ok = ctrl.guided_command(approach.pose, q, 2)
+    assert not ok and cmd[0, 6] < 0
+    assert ctrl.plan[ctrl.index + 2].grip[0] == before - 0.00025
+    assert ctrl.plan[ctrl.index + 3].grip[0] > before
+    b.needle.load[:2] = [0.09, 0.095]
+    q[:, 10] = approach.grip
+    cmd, _ = ctrl.guided_command(approach.pose, q, 2)
+    assert cmd[0, 6] == 0

@@ -20,13 +20,22 @@ from simulation.pad_plan import (
 from simulation.suture import PadBench
 
 from .stitch import progress_gain
-from .transfer import Goal, Transfer
+from .transfer import Goal
 from .vision import VisualTransfer
 
 
 class RunningSuture(VisualTransfer):
     stage = "s7"
     hint = "F run | R drive > L draw > R return"
+
+    def reset(self):
+        super().reset()
+        # The carriage hits its fixed guide before the bare slide joint's
+        # nominal upper stop. Give the existing joint brake that earlier stop
+        # so acceleration limits can be met before the distance damper binds.
+        # Keep the shared model limits and collision checks unchanged.
+        self.c.limit = self.c.limit.copy()
+        self.c.limit[6::11, 1] = np.minimum(self.c.limit[6::11, 1], 0.154)
 
     def make_plan(self):
         self.vision.fit_disk = True
@@ -202,7 +211,18 @@ class RunningSuture(VisualTransfer):
             or count >= 7
         ):
             self.fault = "Optical stop - inconsistent pose or correction limit"
-        elif worst < 0.00030 and tilt < 0.02:
+        elif (
+            worst < 0.00030
+            and tilt < 0.02
+            and not (
+                k == 0
+                and count == 0
+                and min(self.b.needle.load[:2]) < 0.060
+                and worst > 0.00012
+            )
+        ):
+            # With low donor preload use another visual correction before
+            # bringing the opposite jaw in, even inside the normal aim gate.
             self.retarget(k, nominal, fk)
             self.next_phase()
         else:
@@ -217,6 +237,21 @@ class RunningSuture(VisualTransfer):
     def guided_command(self, poses, q, speed):
         if self.fault or self.index >= len(self.plan):
             return np.zeros((2, 7)), True
+        if self.actions[self.index] == "Align R":
+            # Restore donor preload lost during a long draw before the
+            # returning jaw can touch. Maintain this aperture up to release.
+            goal = self.plan[self.index]
+            force = self.b.needle.load[:2]
+            if (
+                min(force) < 0.060
+                and max(force) < 0.20
+                and abs(q[0, 10] - goal.grip[0]) < 0.0002
+            ):
+                value = max(0.098, goal.grip[0] - 0.00025)
+                for g in self.plan[self.index :]:
+                    if g.grip[0] == OPEN:
+                        break
+                    g.grip[0] = value
         if self.index in self.close:
             k = self.close[self.index]
             a, b = self.b.needle.load[2 * k : 2 * k + 2]
