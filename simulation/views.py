@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import mujoco as mj
+import numpy as np
 from PIL import Image
 
 from .backend import Backend
@@ -10,6 +11,18 @@ from .backend import Backend
 def camera(b, i):
     c = mj.MjvCamera()
     mj.mjv_defaultCamera(c)
+    if i in (7, 8):
+        # Focus once on the carriage. Orbiting or switching views never moves the model.
+        side = "LR"[i - 7]
+        flange = b.d.body(side + "6")
+        outward = flange.xmat.reshape(3, 3) @ np.array(
+            [1.0 if side == "L" else -1.0, 0.4, 0.8]
+        )
+        c.lookat[:] = b.d.geom(side + "housing_Si").xpos
+        c.distance = 0.265
+        c.azimuth = np.rad2deg(np.arctan2(-outward[1], -outward[0]))
+        c.elevation = -np.rad2deg(np.arcsin(outward[2] / np.linalg.norm(outward)))
+        return c
     l, r = [b.d.site(s + "tcp").xpos for s in "LR"]
     p = (l + r) / 2
     center = [0, -0.16, 0.922]
@@ -54,11 +67,13 @@ def snapshots(directory):
                 "open",
                 "closed",
                 "inside",
+                "mount-L",
+                "mount-R",
             ]
         ):
             if i == 7:
                 opt.frame = mj.mjtFrame.mjFRAME_BODY
-            if i >= 8:
+            if 8 <= i <= 10:
                 opt.frame = 0
                 q = b.observe()
                 q[:, 10] = 0.55 if i == 8 else 0.0
@@ -67,7 +82,14 @@ def snapshots(directory):
                 for s in "LR":
                     for j in ("shell_left", "shell_right"):
                         b.m.geom(s + j).rgba[3] = 0
-            c = camera(b, i if i < 7 else (0 if i in [7, 10] else 4))
+            if i >= 11:
+                b.reset()
+                for s in "LR":
+                    for j in ("shell_left", "shell_right"):
+                        b.m.geom(s + j).rgba[3] = 1
+                c = camera(b, i - 4)
+            else:
+                c = camera(b, i if i < 7 else (0 if i in [7, 10] else 4))
             config[n] = [
                 c.lookat.tolist(),
                 c.distance,

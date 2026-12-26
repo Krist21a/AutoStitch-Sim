@@ -112,6 +112,8 @@ class Backend:
                 return k(a) > 0
             if a[0] != b[0]:
                 return True
+            if {a[1:], b[1:]} == {"p6guide", "p7shell"}:
+                return True
             return abs(k(a) - k(b)) > 1 and {k(a), k(b)} != {6, 8}
 
         self.pairs = np.array(
@@ -165,12 +167,18 @@ class Backend:
             and np.all((q[:, 10] >= 0) & (q[:, 10] <= self.cfg["grip_max"]))
         )
 
-    def step(self, dq):
-        q = self.observe()
-        dt = self.m.opt.timestep
-        end = q + dq * dt
+    def check_increment(self, q, dq):
+        """Joint-only constraint, before checking the installed geometry."""
+        end = q + dq * self.m.opt.timestep
         if not self.valid(end) or np.any(abs(raw(dq)) > self.limits[:, :, 2] + 1e-9):
             return "limit"
+        return ""
+
+    def step(self, dq):
+        dt = self.m.opt.timestep
+        rejected = self.check_increment(self.observe(), dq)
+        if rejected:
+            return rejected
         self.d.qvel[self.index] = np.column_stack(
             (dq[:, :10], dq[:, 10] / 2, -dq[:, 10] / 2)
         )

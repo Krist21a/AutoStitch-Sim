@@ -63,7 +63,7 @@ def run(control=None):
     scene = mj.MjvScene(m, maxgeom=3000)
     context = mj.MjrContext(m, mj.mjtFontScale.mjFONTSCALE_150)
     opt = options()
-    cams = [camera(b, i) for i in range(7)]
+    cams = [camera(b, i) for i in range(9)]
     view = 4 if ctrl else 0
     hand = axis = shell = 0
     keys = set()
@@ -113,6 +113,9 @@ def run(control=None):
             opt.sitegroup[4] = int(bool(opt.frame))
         elif k == glfw.KEY_F7:
             view = 5 + min(hand, 1)
+        elif k == glfw.KEY_F10:
+            view = 7 + min(hand, 1)
+            cams[view] = camera(b, view)
         elif k == 67:
             opt.geomgroup[3] ^= 1
         elif k == glfw.KEY_F8:

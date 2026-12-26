@@ -115,3 +115,63 @@ def test_sweep(b):
                     ),
                     file=f,
                 )
+
+
+def test_instrument_mount(b):
+    """Recover the OBJ frame after MuJoCo principal-axis recentering."""
+    for insertion in (0.0, 0.05, 0.10, 0.15):
+        for roll in (0.0, 1.4, -1.4):
+            q = init()
+            q[:, 6:8] = [insertion, roll]
+            b.set(q)
+            for side in "LR":
+                housing = b.d.geom(side + "housing_Si")
+                mesh = b.m.geom(side + "housing_Si").dataid[0]
+                correction = np.empty(9)
+                mj.mju_quat2Mat(correction, b.m.mesh_quat[mesh])
+                basis = housing.xmat.reshape(3, 3) @ correction.reshape(3, 3).T
+                origin = housing.xpos - basis @ b.m.mesh_pos[mesh]
+                disks = np.array(
+                    [b.d.body(side + "disk" + str(j)).xpos for j in range(1, 5)]
+                )
+                sockets = (disks - origin) @ basis
+                # Disc array centred on the case, inputs facing the carriage.
+                np.testing.assert_allclose(
+                    sockets[:, [0, 2]].mean(0), [0, 0], atol=3e-6
+                )
+                np.testing.assert_allclose(sockets[:, 1], -0.01730, atol=3e-6)
+                p0, p1 = (b.d.site(side + n).xpos for n in ("rod0", "rod1"))
+                np.testing.assert_allclose(basis[:, 0], (p1 - p0) / 0.45213, atol=1e-8)
+                np.testing.assert_allclose((origin - p0) @ basis[:, 1:], 0, atol=1e-8)
+                # Measure the actual visible shaft, not the RCM sites alone.
+                roll_mesh = b.m.geom(side + "roll_4670").dataid[0]
+                first = b.m.mesh_vertadr[roll_mesh]
+                verts = b.m.mesh_vert[first : first + b.m.mesh_vertnum[roll_mesh]]
+                shaft = b.d.geom(side + "roll_4670")
+                v = (verts @ shaft.xmat.reshape(3, 3).T + shaft.xpos - origin) @ basis
+                assert 0.03059 < v[:, 0].min() < 0.03061
+                assert v[:, 0].max() > 0.42
+                np.testing.assert_allclose(
+                    (v.max(0) + v.min(0))[1:] / 2, 0, atol=0.00001
+                )
+    b.reset()
+
+
+def test_guide_stop_and_reverse(b):
+    for k, side in enumerate("LR"):
+        q = init()
+        q[k, 6] = 0.160
+        b.set(q)
+        velocity = np.zeros_like(q)
+        velocity[k, 6] = 0.05
+        for _ in range(30):
+            old = b.observe()
+            reason = b.step(velocity)
+            if reason:
+                break
+        assert reason == f"{side}p6guide/{side}p7shell"
+        np.testing.assert_array_equal(b.observe(), old)
+        assert b.distance()[0] >= b.cfg["margin_m"]
+        assert b.step(-velocity) == ""
+        assert b.observe()[k, 6] < old[k, 6]
+    b.reset()

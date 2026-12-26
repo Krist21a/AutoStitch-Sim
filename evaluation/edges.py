@@ -54,13 +54,32 @@ def run(b, save):
         b.set(x)
         v = np.zeros_like(q)
         v[k, 6] = 0.05 if i % 2 else -0.05
-        stops = []
+        # Check the unchanged 0..200 mm specification separately from assembly
+        # clearance. At 198..200 mm the installed Si is already inside the guide.
+        joint_state = x.copy()
+        for _ in range(22):
+            reason = b.check_increment(joint_state, v)
+            if reason:
+                break
+            joint_state += v * b.m.opt.timestep
+        save("limit", i, reason == "limit" and b.valid(joint_state), [x[k, 6], reason])
         for _ in range(22):
             reason = b.step(v)
             if reason:
-                stops.append(reason)
                 break
-        save("limit", i, stops == ["limit"] and b.valid(b.observe()), [x[k, 6], stops])
+        side = "LR"[k]
+        if i % 2 and x[k, 6] + v[k, 6] * b.m.opt.timestep <= 0.2 + 1e-10:
+            expected = f"{side}p6guide/{side}p7shell"
+        else:
+            expected = "limit"
+        save(
+            "installed",
+            i,
+            reason == expected
+            and b.valid(b.observe())
+            and (not i % 2 or np.array_equal(x, b.observe())),
+            [x[k, 6], reason, expected],
+        )
         b.reset()
         x = q[k].copy()
         x[2] = rng.uniform(-1e-6, 1e-6)

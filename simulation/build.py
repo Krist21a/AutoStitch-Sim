@@ -146,7 +146,7 @@ def generate(cfg):
     report = {}
 
     @lru_cache(None)
-    def mesh(path, scale=1.0, split=False):
+    def mesh(path, scale=1.0, split=False, tube_end=None):
         p = asset(path)
         s = trimesh.load_scene(p, process=False)
         out = []
@@ -156,6 +156,23 @@ def generate(cfg):
             data = dict(
                 input=path, scale=scale, before=len(g.faces), bounds=g.bounds.tolist()
             )
+            if tube_end is not None:
+                # The generic 4670 has a straight tube extending out of the
+                # back of the Si. Terminate its proximal ring *inside* the
+                # housing. Preserve all wrist details and tube cross sections.
+                if p.stem != "roll_4670":
+                    raise ValueError("Only the generic roll tube has a proximal ring")
+                y = g.vertices[:, 1]
+                ring = y > tube_end
+                if not (
+                    0.38 < tube_end < 0.46
+                    and ring.any()
+                    and np.ptp(y[ring]) < 1e-5
+                    and y[~ring].max() < 0.040
+                ):
+                    raise ValueError("Unexpected roll tube geometry")
+                data["proximal_ring_m"] = [float(y.max()), float(tube_end)]
+                g.vertices[ring, 1] = tube_end
             g.merge_vertices(merge_tex=True, merge_norm=True, digits_vertex=9)
             g.update_faces(g.nondegenerate_faces(height=1e-10))
             g.remove_unreferenced_vertices()
@@ -286,19 +303,51 @@ def generate(cfg):
                 color,
             )
 
-        housing = A[7] @ T([0, 0, A[8][2, 3] - 0.467], [0, -h, h])
+        # The Si OBJ is referenced to the centre of its four drive inputs,
+        # not to joint 8 or the 467 mm nominal JHU wrist. Preserve the current
+        # shaft centreline and register along it to the CAD drive pattern.
+        disk_center = np.array([0.0, -0.0682, 0.10105])
+        flange_roll = A[6] @ A[7]
+        drive_z = (disk_center - flange_roll[:3, 3]) @ flange_roll[:3, 2]
+        # Local OBJ +X is distal; -Y is the drive face. The JHU visual origin
+        # needs a half turn about the shaft for this adapter (no joint offset).
+        housing = A[7] @ T([0, 0, drive_z], [0, 0, np.pi]) @ T(r=[0, -h, h])
         instrument(slide, "housing/Si/housing_Si", housing, color=".73 .78 .83")
-        proxy(slide, side + "p7shell", "box", ".047 .017 .036", housing)
+        proxy(
+            slide,
+            side + "p7shell",
+            "box",
+            ".04774 .01734 .03670",
+            housing @ T([0.0036925, -0.000826, 0]),
+        )
+        # Stationary front guide; the shaft passes through its bore, the Si
+        # housing cannot. Account for this pair even though the bodies adjoin.
+        proxy(
+            b,
+            side + "p6guide",
+            "cylinder",
+            ".01225 .0165",
+            T([-0.000095, 0.1625, 0.1165], [-h, 0, 0]),
+        )
         roll = body(slide, side + "8", A[7])
         joint(roll, side + "8")
-        instrument(
-            roll,
-            "roll/4670/roll_4670",
-            T([0, 0, A[8][2, 3] + 0.02975], [-h, 0, h]),
+        visual_origin = A[8][2, 3] + 0.02975
+        tube_start = drive_z + 0.0306  # inside the Si outlet, OBJ X=30.6 mm
+        tube = mesh(
+            "assets/endowrist/dvrk/meshes/instruments/roll/4670/roll_4670.obj",
             0.1,
+            tube_end=visual_origin - tube_start,
+        )[0][0]
+        visual(
+            roll,
+            side + "roll_4670",
+            tube,
+            T([0, 0, visual_origin], [-h, 0, h]),
             ".25 .29 .33",
         )
-        proxy(roll, side + "p8", "capsule", ".0044", fromto="0 0 .02 0 0 .448")
+        proxy(
+            roll, side + "p8", "capsule", ".0044", fromto=f"0 0 {tube_start} 0 0 .448"
+        )
         for n, z in [("rod0", 0), ("rod1", 0.45213)]:
             node(roll, "site", name=side + n, pos=f"0 0 {z}", size=".001", group=4)
         pitch = body(roll, side + "9", A[8])
