@@ -1,5 +1,7 @@
 # 三篇论文、郭博皓代码和后续迁移
 
+本文记录 S3–S6 的阅读与对照。后续右手进针、左手接针和回交见 [S7](S7.md)。
+
 本地只读目录为 `/media/krist/DATA/郭博皓`。下述研究结果归原论文，本文的验证仅限本仓库的离线仿真。未运行目录内程序，未载入旧 MAT、手眼外参、控制初值或轨迹。原文哈希见文末。这个目录和论文都不参与运行时资产解析。
 
 ## 1. Fontanelli 等，A V-REP Simulator for the da Vinci Research Kit Robotic Platform（2018）
