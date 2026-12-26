@@ -1,5 +1,7 @@
 # S1 机构检查
 
+镜架、台面、双目视图及更新后的碰撞与控制复核见 [固定双目内窥镜](SCOPE.md)。以下保留此前版本的记录。
+
 ## Si 机匣装配修订
 
 按 1 或 2 选臂后按 F10，F1 回全景。最新画面在 runs/s1/mount-fixed，桌面显示核验在 runs/display/live-s1-full.png 和 mount-close-full.png。runs/mount/before 与 after 是将仿真置于相同零位、以法兰为观察系、突出驱动盘和滑台的诊断图。仅对检查图着色。
