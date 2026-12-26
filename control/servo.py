@@ -1,3 +1,4 @@
+from .guards import goal_guard,collision_kind
 import numpy as np
 from scipy import sparse
 from scipy.linalg import block_diag
@@ -32,6 +33,9 @@ class Servo:
         dt=self.dt
         q=b.observe()
         if not b.valid(q) or not np.isfinite(grip).all():raise ValueError('input')
+        problem=goal_guard(goals,active,self.chains)
+        if problem:raise ValueError(problem)
+        if np.shape(grip)!=(2,) or np.any(np.asarray(grip)<0) or np.any(np.asarray(grip)>b.cfg["grip_max"]):raise ValueError("grip")
         H=np.eye(22)*1e-9
         f=np.zeros(22)
         rows=[];lo=[];hi=[]
@@ -74,7 +78,7 @@ class Servo:
             add(D@block,-e/dt,-e/dt)
         nearest=b.distances(.012)
         for v,i,j,ft in nearest:
-            if v<b.cfg['margin_m']:raise ValueError('collision')
+            if v<b.cfg['margin_m']:raise ValueError(collision_kind(b.m.geom(i).name+'/'+b.m.geom(j).name))
             grad=self.gradient(i,j,ft)
             add([grad],[-(v-b.cfg['margin_m'])*7],[np.inf])
         solver=osqp.OSQP()

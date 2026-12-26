@@ -1,0 +1,78 @@
+"""Deterministic boundary tests. All rejected random candidates remain in the audit."""
+import time,json
+from pathlib import Path
+import numpy as np
+from .run import Backend,Servo,init,actual,exp,log
+from control.guards import segment,collision_kind
+from kinematics.chain import damp
+
+def run(b,save):
+    rng=np.random.default_rng(260909)
+    s=Servo(b)
+    q=init()
+    g=np.array([actual(b,k)[0] for k in range(2)])
+    for i in range(50):
+        k=i%2
+        for tag in ['input','unreachable','conflict','grip']:
+            t=g.copy()
+            grip=q[:,10].copy()
+            if tag=='input':t[k,i%3,i%4]=np.nan if i%2 else 100
+            if tag=='unreachable':t[k,0,3]+=rng.uniform(3,20)
+            if tag=='conflict':t[1,:3,3]=t[0,:3,3]+rng.normal(size=3)*.00001
+            if tag=='grip':grip[k]=rng.uniform(.65,1.)
+            try:
+                s.solve(t,grip)
+                got='accepted'
+            except ValueError as e:got=str(e)
+            save(tag,i,got==tag and np.array_equal(q,b.observe()),got)
+        axis=rng.normal(size=3)
+        axis/=np.linalg.norm(axis)
+        angle=axis*(np.pi-rng.uniform(1e-10,1e-4))*(-1)**i
+        save('pi',i,np.max(abs(exp(log(exp(angle)))-exp(angle)))<1e-8,angle.tolist())
+        a=rng.normal(size=3)
+        l=rng.uniform(.45214,.7) if i%2 else -rng.uniform(.01,.1)
+        ok,d=segment(a,a+.45213*axis,a+l*axis)
+        save('segment',i,not ok and d>0,d)
+        x=q.copy()
+        x[k,6]=.2-rng.uniform(0,.002) if i%2 else rng.uniform(0,.002)
+        b.set(x)
+        v=np.zeros_like(q)
+        v[k,6]=.05 if i%2 else -.05
+        stops=[]
+        for _ in range(22):
+            reason=b.step(v)
+            if reason:stops.append(reason);break
+        save('limit',i,stops==['limit'] and b.valid(b.observe()),[x[k,6],stops])
+        b.reset()
+        x=q[k].copy()
+        x[2]=rng.uniform(-1e-6,1e-6)
+        J=s.chains[k].state(x)[1][:,:6]
+        dx,sv,lam=damp(J,np.ones(6)*.001)
+        save('singular',i,sv<1e-5 and np.isfinite(dx).all() and lam>.001,[sv,lam])
+    counts=dict(self=0,arms=0,bench=0)
+    for i in range(20000):
+        x=rng.uniform(*b.limits[:,:,:2].transpose(2,0,1))
+        x[:,9:]=0
+        b.set(x)
+        v,pair=b.distance(.001)
+        kind=collision_kind(pair) if v<.001 else 'clear'
+        if kind in counts and counts[kind]<50:
+            old=b.observe()
+            reason=b.step(np.zeros_like(old))
+            save(kind,counts[kind],reason==pair and np.array_equal(old,b.observe()),[pair,v,x.tolist()])
+            counts[kind]+=1
+        else:save('candidate',i,True,[kind,v,x.tolist()])
+        if min(counts.values())>=50:break
+    b.reset()
+    return counts
+if __name__=='__main__':
+    p=Path('runs/s2')/f'edges-{time.time_ns()}.jsonl'
+    print(p,flush=True)
+    failed=[]
+    with p.open('x') as f:
+        def save(tag,i,ok,info):
+            print(json.dumps([tag,i,bool(ok),info]),file=f)
+            if not ok:failed.append((tag,i))
+        counts=run(Backend(),save)
+    print(counts,len(failed),failed[:10])
+    if failed or min(counts.values())<50:raise SystemExit(1)
