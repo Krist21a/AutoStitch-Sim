@@ -157,11 +157,40 @@ def test_instrument_mount(b):
     b.reset()
 
 
-def test_guide_stop_and_reverse(b):
-    for k, side in enumerate("LR"):
+def test_bench_before_guide(b):
+    for k, pair in enumerate(("Lp10jaw2/bench", "Rp10jaw1/bench")):
+        # Original guide fixture at 160 mm now intersects the actual tabletop.
         q = init()
         q[k, 6] = 0.160
         b.set(q)
+        distance, hit = b.distance()
+        assert distance < 0 and hit == pair
+        assert b.step(np.zeros_like(q)) == pair
+
+        b.reset()
+        velocity = np.zeros_like(q)
+        velocity[k, 6] = 0.05
+        for _ in range(2001):
+            old = b.observe()
+            reason = b.step(velocity)
+            if reason:
+                break
+        assert reason == pair and old[k, 6] < 0.160
+        np.testing.assert_array_equal(b.observe(), old)
+        assert b.distance()[0] >= b.cfg["margin_m"]
+        assert b.step(-velocity) == ""
+        assert b.observe()[k, 6] < old[k, 6]
+    b.reset()
+
+
+def test_guide_stop_and_reverse(b):
+    for k, side in enumerate("LR"):
+        # S1 isolated guide fixture. Elevate the arm above the work surface.
+        q = init()
+        q[k, 1] += (0.1, -0.1)[k]
+        q[k, 6] = 0.160
+        b.set(q)
+        assert b.valid(q) and b.distance()[0] >= b.cfg["margin_m"]
         velocity = np.zeros_like(q)
         velocity[k, 6] = 0.05
         for _ in range(30):

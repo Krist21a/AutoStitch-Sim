@@ -10,7 +10,7 @@ from PIL import Image
 
 from .backend import Backend
 from .sources import ROOT
-from .views import camera, options
+from .views import VIEWS, camera, optics, options, side_by_side, viewport
 
 
 def install_camera_controls(window, model, current_camera):
@@ -21,16 +21,24 @@ def install_camera_controls(window, model, current_camera):
         nonlocal last
         dx, dy = x - last[0], y - last[1]
         last = x, y
+        if current_camera().type == mj.mjtCamera.mjCAMERA_FIXED:
+            return
         height = max(1, glfw.get_window_size(win)[1])
         for button, action in [
             (glfw.MOUSE_BUTTON_LEFT, mj.mjtMouse.mjMOUSE_ROTATE_V),
             (glfw.MOUSE_BUTTON_RIGHT, mj.mjtMouse.mjMOUSE_MOVE_V),
         ]:
             if glfw.get_mouse_button(win, button):
-                mj.mjv_moveCamera(model, action, dx / height, dy / height, current_camera())
+                mj.mjv_moveCamera(
+                    model, action, dx / height, dy / height, current_camera()
+                )
 
     def scroll(win, x, y):
-        mj.mjv_moveCamera(model, mj.mjtMouse.mjMOUSE_ZOOM, 0, 0.05 * y, current_camera())
+        if current_camera().type == mj.mjtCamera.mjCAMERA_FIXED:
+            return
+        mj.mjv_moveCamera(
+            model, mj.mjtMouse.mjMOUSE_ZOOM, 0, 0.05 * y, current_camera()
+        )
 
     glfw.set_cursor_pos_callback(window, cursor)
     glfw.set_scroll_callback(window, scroll)
@@ -40,6 +48,7 @@ def run(control=None):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
     p.add_argument("--seconds", type=float, default=0)
+    p.add_argument("--view", choices=VIEWS, default="close" if control else "bench")
     p.add_argument("--size", type=int, default=1440)
     p.add_argument(
         "--benchmark", action="store_true", help="live 3 x 60 s instrumented input test"
@@ -63,8 +72,8 @@ def run(control=None):
     scene = mj.MjvScene(m, maxgeom=3000)
     context = mj.MjrContext(m, mj.mjtFontScale.mjFONTSCALE_150)
     opt = options()
-    cams = [camera(b, i) for i in range(9)]
-    view = 4 if ctrl else 0
+    cams = [camera(b, i) for i in range(max(VIEWS.values()) + 1)]
+    view = VIEWS[args.view]
     hand = axis = shell = 0
     keys = set()
     pause = False
@@ -116,6 +125,14 @@ def run(control=None):
         elif k == glfw.KEY_F10:
             view = 7 + min(hand, 1)
             cams[view] = camera(b, view)
+        elif k == glfw.KEY_F11:
+            view = VIEWS["left"]
+        elif k == glfw.KEY_F12:
+            view = VIEWS["right"]
+        elif k == glfw.KEY_9:
+            view = VIEWS["stereo"]
+        elif k == glfw.KEY_0:
+            view = VIEWS["scope"]
         elif k == 67:
             opt.geomgroup[3] ^= 1
         elif k == glfw.KEY_F8:
@@ -240,11 +257,22 @@ def run(control=None):
                 )
                 previous = keys.copy()
             width, height = glfw.get_framebuffer_size(w)
-            rect = mj.MjrRect(0, 0, width, height)
+            if min(width, height) <= 0:
+                time.sleep(0.02)
+                continue
+            full = mj.MjrRect(0, 0, width, height)
+            pair_view = view == VIEWS["stereo"]
+            rect = viewport(m, cams[view], width, height, pair_view)
+            fixed = cams[view].type == mj.mjtCamera.mjCAMERA_FIXED
+            if fixed:
+                mj.mjr_rectangle(full, 0.065, 0.08, 0.10, 1)
             with mutex:
                 mj.mjv_updateScene(
                     m, b.d, opt, None, cams[view], mj.mjtCatBit.mjCAT_ALL, scene
                 )
+                optics(m, cams[view], scene)
+                if pair_view:
+                    side_by_side(b, scene)
                 draw_time = b.d.time
                 draw_q = b.observe()
                 disks = b.d.qpos[b.disks].copy()
@@ -307,12 +335,19 @@ def run(control=None):
                     if ctrl
                     else f"{name} {val:.4f} " + ("m" if axis == 6 else "rad")
                 )
+                label = {
+                    VIEWS["left"]: "Scope L   ",
+                    VIEWS["right"]: "Scope R   ",
+                    VIEWS["stereo"]: "Scope L | R   ",
+                }.get(view, "")
                 line = (
-                    f"{state}   {status}   x{speed}   provisional   "
+                    f"{label}{state}   {status}   x{speed}   provisional   "
                     + ("PAUSED" if pause else "")
                     + "  "
                     + msg
                 )
+                if view in (0, 4) and not msg and not opt.frame:
+                    line += "    0 Mount   9 Stereo   F11/F12 L/R"
                 if ctrl and opt.frame:
                     info = ctrl.c.diag
                     gap, pair = info.get("distance", (0.0, "idle"))
@@ -328,11 +363,11 @@ def run(control=None):
                         )
                         line += f"\n{'LR'[k]} RCM {drift * 1000:.5f} mm    insertion margin {mins[k, 6] * 1e3:.2f} mm   grip {draw_q[k, 10]:.3f} rad"
                 mj.mjr_overlay(
-                    0, mj.mjtGridPos.mjGRID_BOTTOMLEFT, rect, line, "", context
+                    0, mj.mjtGridPos.mjGRID_BOTTOMLEFT, full, line, "", context
                 )
             if frames == 10:
                 rgb = np.empty((height, width, 3), np.uint8)
-                mj.mjr_readPixels(rgb, None, rect, context)
+                mj.mjr_readPixels(rgb, None, full, context)
                 Image.fromarray(rgb[::-1]).save(directory / "window.png")
             glfw.swap_buffers(w)
             frames += 1

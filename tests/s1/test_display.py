@@ -42,6 +42,10 @@ def test_mouse_controls_active_camera(monkeypatch):
     active = 1
     callbacks["zoom"](None, 0, 1)
     assert cams[1].distance < cams[0].distance
+    cams[1].type = mj.mjtCamera.mjCAMERA_FIXED
+    callbacks["move"](None, 260, 190)
+    callbacks["zoom"](None, 0, -1)
+    assert cams[1].type == mj.mjtCamera.mjCAMERA_FIXED
 
 
 @pytest.mark.skipif(

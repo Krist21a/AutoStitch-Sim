@@ -56,6 +56,7 @@ def baseline():
 
 
 START = "reference/autostitch/VisionRegrasp/input/starts.csv"
-approved[START] = next(r["sha256"] for r in records if r["logical_path"] == START)
 CAM = "reference/autostitch/VisionCycle/report/two7/calibration.csv"
-approved[CAM] = next(r["sha256"] for r in records if r["logical_path"] == CAM)
+SCENE = "reference/autostitch/VisionRegrasp/input/ScopeOblique.ttt"
+for name in (START, CAM, SCENE):
+    approved[name] = next(r["sha256"] for r in records if r["logical_path"] == name)

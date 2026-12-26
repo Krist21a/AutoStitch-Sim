@@ -25,7 +25,7 @@ def goal_guard(goals, active, chains):
 
 def collision_kind(pair):
     a, b = pair.split("/")
-    if b == "bench":
+    if b == "bench" or b.startswith("stand_"):
         return "bench"
     if b.startswith("scope"):
         return "scope"

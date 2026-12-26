@@ -9,7 +9,7 @@ import trimesh
 import yaml
 from scipy.spatial.transform import Rotation
 
-from .sources import CAM, ROOT, B, asset, baseline, sha
+from .sources import CAM, SCENE, ROOT, B, asset, baseline, sha
 
 OUT = ROOT / "models/generated"
 I = np.eye(4)
@@ -70,6 +70,86 @@ def visual(b, name, m, a=I, color=".64 .7 .74"):
     node(b, "geom", name=name, type="mesh", mesh=m, rgba=color + " 1", **pose(a))
 
 
+def add_workspace(w, assets):
+    from .scene_geometry import BASES, ECM, EYES, PHANTOM, SUPPORT, Scene
+
+    scene = Scene(asset(SCENE).read_bytes())
+    for alias in ("BenchTop", *BASES, *("Scope_" + n for n in SUPPORT)):
+        (part,) = scene.parts(alias)
+        name = (
+            "bench"
+            if alias == "BenchTop"
+            else ("stand_" + alias if alias in BASES else alias.lower())
+        )
+        size = part["size"] / 2
+        kind = {3: "box", 5: "cylinder"}[part["primitive"]]
+        node(
+            w,
+            "geom",
+            name=name,
+            type=kind,
+            size=vec(size if kind == "box" else size[[0, 2]]),
+            rgba=vec(part["rgb"]) + " 1",
+            **pose(scene.world(alias) @ part["frame"]),
+        )
+
+    # The source contains two identical overlapping copies of the visual ECM.
+    # Keep one, plus the three separate convex collision pieces.
+    for alias in (*ECM, *PHANTOM):
+        parts = list(scene.parts(alias))
+        if alias == ECM[0]:
+            a, b = parts
+            if any(not np.array_equal(a[k], b[k]) for k in ("frame", "digest", "rgb")):
+                raise ValueError("Different ECM surfaces")
+            parts = [a]
+        for i, part in enumerate(parts):
+            collision = alias == ECM[1]
+            name = f"scope_ecm_{i}" if collision else alias
+            node(
+                assets,
+                "mesh",
+                name=name,
+                inertia="shell",
+                vertex=vec(part["vertices"].ravel()),
+                face=vec(part["faces"].ravel()),
+            )
+            node(
+                w,
+                "geom",
+                name=name,
+                type="mesh",
+                mesh=name,
+                group=3 if collision else 0,
+                rgba=".93 .31 .1 .4" if collision else vec(part["rgb"]) + " 1",
+                **pose(scene.world(alias) @ part["frame"]),
+            )
+
+    # Match the order in VisionCycle/launch.lua by alias, not serialization order.
+    rows = np.loadtxt(asset(CAM), delimiter=",")
+    for eye, row in zip(EYES, rows, strict=True):
+        (width, height), (_, angle, near, far), world = scene.eye(eye)
+        if not (
+            np.allclose(row[:3], [width, height, angle], atol=1e-10, rtol=0)
+            and np.allclose(row[3:], world[:3].ravel(), atol=1e-10, rtol=0)
+        ):
+            raise ValueError(f"Scene and two7 disagree for {eye}")
+        focal = max(width, height) / (2 * np.tan(row[2] / 2))
+        fovy = np.degrees(2 * np.arctan(height / (2 * focal)))
+        # CoppeliaSim left/up/forward -> MuJoCo right/up/back.
+        world[:3] = row[3:].reshape(3, 4)
+        node(
+            w,
+            "camera",
+            name=eye,
+            mode="fixed",
+            resolution=vec([width, height]),
+            ipd=0,
+            fovy=fovy,
+            user=vec([near, far]),
+            **pose(world @ np.diag([-1, 1, -1, 1])),
+        )
+
+
 def generate(cfg):
     OUT.mkdir(exist_ok=True, parents=True)
     xml = E.Element("mujoco", model="AutoStitch")
@@ -82,9 +162,9 @@ def generate(cfg):
     node(
         v,
         "headlight",
-        ambient=".47 .47 .49",
-        diffuse=".35 .35 .35",
-        specular=".15 .15 .15",
+        ambient=".39 .39 .41",
+        diffuse=".26 .26 .26",
+        specular=".10 .10 .10",
     )
     assets = node(xml, "asset")
     node(
@@ -103,7 +183,8 @@ def generate(cfg):
         "light",
         pos="-1 -1 3",
         dir=".3 .3 -1",
-        diffuse=".55 .54 .52",
+        diffuse=".30 .29 .27",
+        specular=".07 .07 .07",
         type="directional",
     )
     node(
@@ -111,38 +192,11 @@ def generate(cfg):
         "light",
         pos="1 1 2",
         dir="-.5 -.5 -1",
-        diffuse=".25 .26 .28",
+        diffuse=".14 .145 .15",
+        specular=".04 .04 .04",
         castshadow="false",
     )
-    node(
-        w,
-        "geom",
-        name="bench",
-        type="box",
-        pos="0 -.2 .48965",
-        size=".73 .56 .025",
-        rgba=".42 .46 .49 1",
-    )
-    # Stationary optical reference, support dimensions are provisional.
-    eyes = np.loadtxt(asset(CAM), delimiter=",")[:, 3:].reshape(2, 3, 4)
-    x, y, z = eyes[:, :, 3].mean(axis=0)
-    for i, (a, b, r) in enumerate(
-        [
-            ([x, y, z], [x, y, 1.24], 0.006),
-            ([x, y, 1.24], [x, y, 1.38], 0.021),
-            ([x, y, 1.29], [0, 0.18, 1.29], 0.009),
-            ([0, 0.18, 0.51465], [0, 0.18, 1.29], 0.012),
-        ]
-    ):
-        node(
-            w,
-            "geom",
-            name="scope" + str(i),
-            type="cylinder",
-            fromto=vec(a + b),
-            size=r,
-            rgba=".24 .29 .33 1",
-        )
+    add_workspace(w, assets)
     report = {}
 
     @lru_cache(None)

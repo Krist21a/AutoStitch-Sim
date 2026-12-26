@@ -71,7 +71,10 @@ class Backend:
         )
         key = hashlib.sha256(
             (
-                str(cfg) + sha(ROOT / "simulation/build.py") + sha(B / "SHA256SUMS")
+                str(cfg)
+                + sha(ROOT / "simulation/build.py")
+                + sha(ROOT / "simulation/scene_geometry.py")
+                + sha(B / "SHA256SUMS")
             ).encode()
         ).hexdigest()
         stamp = OUT / "version"
@@ -95,11 +98,15 @@ class Backend:
                 for s in "LR"
             ]
         )
-        ids = (
-            np.flatnonzero(m.geom_group == 3).tolist()
-            + [m.geom("bench").id]
-            + [m.geom("scope" + str(k)).id for k in range(4)]
-        )
+        # Keep arm proxies first so each arm/environment pair is tested once.
+        arms = [
+            i for i in np.flatnonzero(m.geom_group == 3) if m.geom(i).name[0] in "LR"
+        ]
+        fixed = [
+            i
+            for i in range(m.ngeom)
+            if m.geom(i).name.startswith(("scope_", "stand_", "bench"))
+        ]
 
         def test(i, j):
             a, b = m.geom(i).name, m.geom(j).name
@@ -108,7 +115,7 @@ class Backend:
                 return False
             if b.startswith("scope"):
                 return True
-            if b == "bench":
+            if b == "bench" or b.startswith("stand_"):
                 return k(a) > 0
             if a[0] != b[0]:
                 return True
@@ -117,7 +124,13 @@ class Backend:
             return abs(k(a) - k(b)) > 1 and {k(a), k(b)} != {6, 8}
 
         self.pairs = np.array(
-            [(i, j) for i, j in itertools.combinations(ids, 2) if test(i, j)]
+            [
+                (i, j)
+                for i, j in itertools.chain(
+                    itertools.combinations(arms, 2), itertools.product(arms, fixed)
+                )
+                if test(i, j)
+            ]
         )
         self.ii, self.jj = self.pairs.T
         self.r = m.geom_rbound[self.ii] + m.geom_rbound[self.jj]

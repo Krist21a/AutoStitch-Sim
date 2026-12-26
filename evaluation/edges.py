@@ -91,7 +91,7 @@ def run(b, save):
             sv < 1e-5 and np.isfinite(dx).all() and lam > 0.001,
             [sv, lam],
         )
-    counts = dict(self=0, arms=0, bench=0)
+    counts = dict(self=0, arms=0, bench=0, scope=0)
     for i in range(20000):
         x = rng.uniform(*b.limits[:, :, :2].transpose(2, 0, 1))
         x[:, 9:] = 0
