@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 from simulation.backend import Backend,init,baseline,raw
-from control.servo import Servo,error,exp,log
+from control.servo import Servo
+from kinematics.chain import error,exp,log
 from kinematics.chain import Chain
 from scipy.stats import qmc
 spec=list(baseline()['arms'].values())
