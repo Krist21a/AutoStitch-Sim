@@ -190,6 +190,8 @@ def run(control=None):
                             )
                         else:
                             b.d.qpos[b.disks[hand, axis - 11]] += 0.005 * sign * speed
+                            if sign:
+                                mj.mj_forward(m,b.d)
                         dq[hand, 10] += 0.2 * (int(71 in keys) - int(66 in keys))
                         for _ in range(5):
                             msg = b.step(dq)
@@ -299,6 +301,15 @@ def run(control=None):
                     + "  "
                     + msg
                 )
+                if ctrl and opt.frame:
+                    info = ctrl.c.diag
+                    gap, pair = info.get('distance',(0.,'idle'))
+                    mins = np.minimum(draw_q[:,:9]-b.limits[:,:9,0],b.limits[:,:9,1]-draw_q[:,:9])
+                    line += f"\n{info.get('status','idle')}  sigma {info.get('sigma',0):.5f}  nearest {pair}  {1000*gap:.3f} mm"
+                    for k,(port,a,end,target) in enumerate(overlay):
+                        u=end-a
+                        drift=np.linalg.norm(a+u*((port-a)@u/(u@u))-port)
+                        line+=f"\n{'LR'[k]} RCM {drift*1000:.5f} mm    insertion margin {mins[k,6]*1e3:.2f} mm   grip {draw_q[k,10]:.3f} rad"
                 mj.mjr_overlay(
                     0, mj.mjtGridPos.mjGRID_BOTTOMLEFT, rect, line, "", context
                 )

@@ -101,7 +101,7 @@ def interpolate(start, delta, x):
     return t
 
 
-def trial(b, active, goals, grips, duration=0.4, hold=0.5):
+def trial(b, active, goals, grips, duration=0.4, hold=0.5, trace=None):
     b.reset()
     c = Servo(b)
     q = b.observe()
@@ -134,6 +134,8 @@ def trial(b, active, goals, grips, duration=0.4, hold=0.5):
             if np.any(change > c.acc.reshape(2, 11) * b.m.opt.timestep + 1e-9):
                 raise ValueError("accel_feedback")
             prev = speed
+            if trace is not None:
+                trace.append(dict(t=b.d.time,q=b.observe().tolist(),dq=speed.tolist(),status=c.diag,min_gap=min_gap,peak_accel=peak_accel))
             a = blend(b.d.time / duration)
             for k in range(2):
                 t, r = actual(b, k)

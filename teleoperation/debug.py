@@ -71,7 +71,7 @@ class Teleop:
             goals.append(t)
             grip[k] = np.clip(grip[k] + v[6] * 0.01, 0, 0.6)
             active.append(
-                bool(np.any(v) or np.max(abs(self.c.prev.reshape(2, 11)[k])) > 1.0e-5)
+                bool(np.any(v))
             )
         if self.braking and not np.any(self.vel):
             self.braking = False
@@ -80,6 +80,12 @@ class Teleop:
             if any(active):
                 dq = self.c.solve(goals, grip, active)
                 self.c.apply(dq)
+            elif np.any(self.c.prev):
+                # Uniform scaling preserves a zero RCM velocity and brakes the
+                # null-space motion independently of posture optimization.
+                prev=self.c.prev
+                steps=max(1.,np.max(np.maximum(abs(prev),abs(self.c.map@prev))/(self.c.acc*self.c.dt)))
+                self.c.apply((prev*(1-1/steps)).reshape(2,11))
             else:
                 self.b.d.time += 0.01
                 self.b.d.qvel[:] = 0
