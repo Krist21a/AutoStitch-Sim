@@ -35,7 +35,7 @@ class Servo:
         g = row[b.index]
         return np.column_stack((g[:, :10], (g[:, 10] - g[:, 11]) / 2)).ravel()
 
-    def solve(self, goals, grip, active=(True, True)):
+    def solve(self, goals, grip, active=(True, True), *, framing=False):
         b = self.b
         dt = self.dt
         q = b.observe()
@@ -120,6 +120,9 @@ class Servo:
                 )
             grad = self.gradient(i, j, ft)
             reserve = min(0.0015, max(0.0, v - b.cfg["margin_m"]) * 0.85)
+            if framing:
+                # Use redundant motion early to protect another 3 mm when available.
+                reserve = max(reserve, min(v - b.cfg["margin_m"], 0.003))
             add([grad], [-(v - b.cfg["margin_m"] - reserve) * 7], [np.inf])
         # Solve the equality QP first. Add violated inequality rows one at a time.
         A = np.asarray(rows)

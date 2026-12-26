@@ -5,6 +5,7 @@ import numpy as np
 from control.servo import Servo
 from kinematics.chain import exp
 from simulation.inspect_robot import run
+from .framing import approach, preparation_poses
 
 
 class Teleop:
@@ -17,6 +18,10 @@ class Teleop:
     def reset(self):
         self.c = Servo(self.b)
         self.vel = np.zeros((2, 7))
+        self.frame_goals = preparation_poses(self.b)
+        self.preparing = False
+        self.ready = False
+        self.blocked = False
         self.status = "World | hold Shift to rotate"
         self.braking = False
 
@@ -24,12 +29,28 @@ class Teleop:
         self.braking = True
 
     def update(self, keys, hand, speed):
-        if 86 in keys and not self.toggle:
+        request = ord("F") in keys
+        if not keys:
+            self.blocked = False
+        elif request and len(keys) != 1:
+            self.blocked = True
+        if self.preparing and (not request or self.blocked):
+            self.stop()
+        self.preparing = request and not self.blocked
+        if 86 in keys and not self.toggle and not request and not self.blocked:
             self.local = not self.local
             self.stop()
         self.toggle = 86 in keys
         rotate = 340 in keys or 344 in keys
         q = self.b.observe()
+        states = [c.state(q[k]) for k, c in enumerate(self.c.chains)]
+        if self.preparing:
+            commands, arrived = approach(
+                self.frame_goals, [state[0] for state in states], speed
+            )
+            self.ready = bool(arrived)
+        else:
+            self.ready = False
         goals = []
         grip = q[:, 10].copy()
         active = []
@@ -37,10 +58,13 @@ class Teleop:
         def axis(a, b):
             return int(ord(a) in keys) - int(ord(b) in keys)
 
-        for k, c in enumerate(self.c.chains):
-            t, _, _, _, _, u = c.state(q[k])
+        for k, (t, _, _, _, _, u) in enumerate(states):
             cmd = np.zeros(7)
-            if hand in (k, 2) and not self.braking:
+            if self.preparing and not self.braking and not self.ready:
+                cmd[:6] = commands[k]
+            elif (
+                not request and not self.blocked and hand in (k, 2) and not self.braking
+            ):
                 mapping = (
                     "DAWSEQGBTY"
                     if hand != 2 or not k
@@ -76,7 +100,7 @@ class Teleop:
         self.targets = goals
         try:
             if any(active):
-                dq = self.c.solve(goals, grip, active)
+                dq = self.c.solve(goals, grip, active, framing=self.preparing)
                 self.c.apply(dq)
             elif np.any(self.c.prev):
                 # Uniform scaling preserves a zero RCM velocity and brakes the
@@ -100,12 +124,20 @@ class Teleop:
                 + (" rotate" if rotate else " translate")
                 + f"  gap {d * 1000:.2f}mm"
             )
+            if self.blocked:
+                return "Release F and motion keys"
+            if self.preparing:
+                stopped = not np.any(self.vel) and not np.any(self.c.prev)
+                self.ready = self.ready and stopped
+                phase = "At pose" if self.ready else "Preparing"
+                self.status = f"{phase}   gap {d * 1000:.2f}mm"
             if d < 0.0015:
                 return "Proximity " + pair
             return ""
         except ValueError as e:
             self.stop()
             self.vel[:] = 0
+            self.blocked = request
             return "Rejected: " + str(e)
 
 

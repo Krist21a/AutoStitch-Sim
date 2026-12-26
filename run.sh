@@ -9,5 +9,6 @@ case "$mode" in
   s0) exec .venv/bin/python -m simulation.smoke --viewer "$@" ;;
   s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/bench.yaml "$@" ;;
   s2) exec .venv/bin/python -m teleoperation.debug --config configs/bench.yaml "$@" ;;
-  *) echo "Usage: $0 s0|s1|s2";exit 2 ;;
+  s25) exec .venv/bin/python -m teleoperation.debug --config configs/bench.yaml --view stereo "$@" ;;
+  *) echo "Usage: $0 s0|s1|s2|s25";exit 2 ;;
 esac

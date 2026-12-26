@@ -10,6 +10,7 @@ from PIL import Image
 
 from .backend import Backend
 from .sources import ROOT
+from .visibility import JawVisibility
 from .views import VIEWS, camera, optics, options, side_by_side, viewport
 
 
@@ -59,6 +60,7 @@ def run(control=None):
         args.seconds = 186
     b = Backend(args.config)
     ctrl = control(b) if control else None
+    jaws = JawVisibility(b) if ctrl else None
     if not glfw.init():
         raise RuntimeError("GLFW initialization failed")
     w = glfw.create_window(
@@ -139,6 +141,8 @@ def run(control=None):
             hud = not hud
         elif k == glfw.KEY_F9:
             speed = 3 - speed
+        elif ctrl and not pause and k == glfw.KEY_F:
+            keys.add(k)
         elif not pause and (
             k in (262, 263, 340, 344) or k in map(ord, "DAWSEQGBTYLJIKUOP;NMV")
         ):
@@ -195,6 +199,8 @@ def run(control=None):
                                         sim=b.d.time,
                                         q=b.observe().tolist(),
                                         cmd=ctrl.c.prev.tolist(),
+                                        preparing=ctrl.preparing,
+                                        ready=ctrl.ready,
                                         msg=msg,
                                         diag=ctrl.c.diag,
                                         target=[
@@ -275,6 +281,7 @@ def run(control=None):
                     side_by_side(b, scene)
                 draw_time = b.d.time
                 draw_q = b.observe()
+                counts = jaws.counts(b) if jaws and fixed and hud else None
                 disks = b.d.qpos[b.disks].copy()
                 if ctrl and opt.frame and hasattr(ctrl, "targets"):
                     overlay = [
@@ -330,6 +337,15 @@ def run(control=None):
                     "Disk4",
                 ][axis]
                 state = ["Left UR5", "Right UR5e", "Both"][hand]
+                if ctrl and ctrl.preparing:
+                    state = "Bimanual"
+                if counts is not None:
+                    hint = f"Tips visible in both eyes    UR5 {counts[0]}/2    UR5e {counts[1]}/2"
+                    if not pause:
+                        hint += "     Hold F to frame both arms   |   Release to brake"
+                    mj.mjr_overlay(
+                        0, mj.mjtGridPos.mjGRID_TOPLEFT, full, hint, "", context
+                    )
                 status = (
                     ctrl.status
                     if ctrl
