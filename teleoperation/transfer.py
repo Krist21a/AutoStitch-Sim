@@ -83,6 +83,7 @@ class Transfer(Teleop):
         self.waiting = 0
         self.stable = 0
         self.fault = ""
+        self.centering = 0.0
         self.start = np.stack(
             [c.state(q)[0] for c, q in zip(self.c.chains, self.b.observe())]
         )
@@ -102,7 +103,10 @@ class Transfer(Teleop):
         goal = self.plan[self.index]
         v, arrived = approach(goal.pose, poses, speed)
         delta = goal.grip - q[:, 10]
-        g = np.clip(6 * delta, -speed * 0.12, speed * 0.12)
+        # Reserve stopping distance for the grip ramp in Teleop.update. Without
+        # it the commanded aperture undershoots by several hundredths of a radian.
+        cap = np.minimum(speed * 0.12, 0.8 * np.sqrt(2 * 0.5 * abs(delta)))
+        g = np.clip(6 * delta, -cap, cap)
         return np.column_stack((v, g)), arrived and np.max(abs(delta)) < 0.00012
 
     def check_goal(self, goal):
@@ -128,6 +132,7 @@ class Transfer(Teleop):
             support=sorted(n.support),
             wire=n.pose.tolist(),
             fault=self.fault,
+            centering_mm=float(self.centering * 1000),
         )
 
     def update(self, keys, hand, speed):

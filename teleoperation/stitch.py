@@ -140,6 +140,19 @@ class Stitch(VisualTransfer):
         return plan
 
     def guided_command(self, poses, q, speed):
+        if self.phase == "Receive" and not self.fault:
+            # Virtual jaw load cells, not needle pose. Unload the first pad
+            # that touches before asking the donor to relinquish its grip.
+            left, right = self.b.needle.load[2:]
+            if abs(left - right) > 0.012 and min(left, right) < 0.005:
+                correction = np.clip(0.00012 * (left - right), -0.000006, 0.000006)
+                total = np.clip(self.centering + correction, -0.00035, 0.00035)
+                dp = (total - self.centering) * poses[1][:3, 1]
+                self.centering = float(total)
+                for g in self.plan[self.index :]:
+                    if g.name != "Draw":
+                        g.pose[1, :3, 3] += dp
+                self.curves["Draw"][1][:3, 3] += dp
         if self.phase not in self.curves or self.fault:
             return super().guided_command(poses, q, speed)
         k, start, total = self.curves[self.phase]
