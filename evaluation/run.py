@@ -13,7 +13,7 @@ chains=[Chain(x) for x in spec]
 def ref(k,q):
     f=np.array(spec[k]['scene_fixed_links']).reshape(-1,4,4)
     turn=np.tile(np.eye(4),(10,1,1))
-    turn[:,:3,:3]=R.from_euler('z',q[:10]).as_matrix()
+    turn[:,:3,:3]=R.from_euler('z',q[:10,None]).as_matrix()
     turn[6]=np.eye(4)
     turn[6,2,3]=q[6]
     t=np.eye(4)
@@ -107,7 +107,7 @@ def job(task):
     with (out/f'worker-{idx}.jsonl').open('x') as f:
         if mode in ('all','fk'):
             for k,c in enumerate(chains):
-                samples=qmc.LatinHypercube(11,seed=rng).random(count*30)
+                samples=qmc.LatinHypercube(11,seed=rng).random(count*120)
                 n=0
                 for sample in samples:
                     q=init()
