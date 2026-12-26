@@ -153,6 +153,14 @@ class Stitch(VisualTransfer):
                     if g.name != "Draw":
                         g.pose[1, :3, 3] += dp
                 self.curves["Draw"][1][:3, 3] += dp
+            if speed == 1:
+                # Long holds reduce the available preload in the compliant
+                # contact model. Limit each pad's approach to 0.15 mm/s in
+                # precision mode, leaving time for the centering response.
+                cmd, arrived = super().guided_command(poses, q, speed)
+                limit = 2 * 0.00015 / self.b.experiment["grasp_y_m"]
+                cmd[1, 6] = np.clip(cmd[1, 6], -limit, limit)
+                return cmd, arrived
         if self.phase not in self.curves or self.fault:
             return super().guided_command(poses, q, speed)
         k, start, total = self.curves[self.phase]

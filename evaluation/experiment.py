@@ -11,6 +11,7 @@ import mujoco as mj
 import numpy as np
 from PIL import Image
 
+from evaluation.audit import audit
 from evaluation.run import actual
 from perception.frame import capture
 from perception.render import Rig
@@ -204,8 +205,20 @@ def run(args):
                     out / "end.npz", thread=bench.pad.thread, films=bench.pad.y
                 )
             save(out / "result.json", result)
-            print("success", result["complete"], "failure", fail, flush=True)
-    return result["complete"]
+    # Finish the raw trace first. An uninterrupted transfer cannot be
+    # established from terminal states or aggregate contact counts.
+    report = audit(out)
+    save(out / "audit.json", report)
+    print(
+        "motion complete",
+        result["complete"],
+        "audit passed",
+        report["passed"],
+        "failures",
+        report["failures"],
+        flush=True,
+    )
+    return report["passed"]
 
 
 if __name__ == "__main__":
