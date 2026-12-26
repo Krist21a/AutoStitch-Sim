@@ -79,11 +79,20 @@ class Backend:
         if not self.valid(end) or np.any(abs(raw(dq))>self.limits[:,:,2]+1e-9):return 'limit'
         self.d.qvel[self.index]=np.column_stack((dq[:,:10],dq[:,10]/2,-dq[:,10]/2))
         original=self.d.qpos.copy()
+        # Bound relative point travel between tests using conservative radii
+        # (m per rad). Each pair can move by twice the fastest arm displacement.
+        speed=np.max(abs(dq)@np.array([2.4]*6+[1.,.1,.06,.04,.02]))
+        clearance=self.cfg['margin_m']+speed*dt*.5
+        if speed==0:
+            v,pair=self.distance(clearance)
+            if v<clearance:return pair
+            self.d.time+=dt
+            return ''
         for _ in range(2):
             mj.mj_integratePos(self.m,self.d.qpos,self.d.qvel,dt/2)
             mj.mj_forward(self.m,self.d)
-            v,pair=self.distance(self.cfg['margin_m'])
-            if v<self.cfg['margin_m']:
+            v,pair=self.distance(clearance)
+            if v<clearance:
                 self.d.qvel[:]=0
                 np.copyto(self.d.qpos,original)
                 mj.mj_forward(self.m,self.d)

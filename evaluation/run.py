@@ -83,12 +83,23 @@ def trial(b,active,goals,grips,duration=.4,hold=.5):
         if active[k]:
             sol=c.chains[k].ik(q[k],goals[k])
             if np.linalg.norm(error(goals[k],ref(k,sol)[0]))>1e-6:raise ValueError('IK')
+    min_gap=.03
+    peak_accel=0.
+    prev=np.zeros_like(q)
     for i in range(round((duration+hold)*100)):
         x=blend((i+1)*.01/duration)
         target=[interpolate(t,d,x) for t,d in zip(first,delta)]
         if i>duration*100+1 and np.max(abs(c.prev))<1e-7:v=np.zeros((2,11))
         else:v=c.solve(target,q[:,10]+x*(grips-q[:,10]),active)
+        min_gap=min(min_gap,c.diag.get("distance",(.03,))[0])
         def sample():
+            nonlocal peak_accel,prev
+            x=b.d.qvel[b.index]
+            speed=np.column_stack((x[:,:10],x[:,10]-x[:,11]))
+            change=abs(raw(speed-prev))
+            peak_accel=max(peak_accel,float(change.max()/b.m.opt.timestep))
+            if np.any(change>c.acc.reshape(2,11)*b.m.opt.timestep+1e-9):raise ValueError("accel_feedback")
+            prev=speed
             a=blend(b.d.time/duration)
             for k in range(2):
                 t,r=actual(b,k)
