@@ -1,102 +1,201 @@
-import numpy as np
+import hashlib
+import itertools
+from pathlib import Path
+
 import mujoco as mj
-import yaml,itertools
-from .sources import *
-from .build import OUT,generate
+import numpy as np
+import yaml
+
+from .build import OUT, generate
+from .sources import ROOT, START, B, asset, baseline, sha
+
 
 def raw(q):
-    j=q.copy()
-    j[...,9]=q[...,9]+q[...,10]/2
-    j[...,10]=-q[...,9]+q[...,10]/2
+    j = q.copy()
+    j[..., 9] = q[..., 9] + q[..., 10] / 2
+    j[..., 10] = -q[..., 9] + q[..., 10] / 2
     return j
+
+
 def logical(j):
-    q=j.copy()
-    q[...,9]=(j[...,9]-j[...,10])/2
-    q[...,10]=j[...,9]+j[...,10]
+    q = j.copy()
+    q[..., 9] = (j[..., 9] - j[..., 10]) / 2
+    q[..., 10] = j[..., 9] + j[..., 10]
     return q
+
+
 def init():
     # Redundancy adjustment for forearm clearance at unchanged TCP/ports.
-    return np.array([[0.00854478408102799, -0.0005685193702706925, -0.0029023886153951572, 0.0022527044638898097, 0.012933612481204726, -0.006541629717416342, -0.0007527665424453961, -0.00791079947034401, 2.4869134529481585e-12, 9.472977957614148e-13, 0.0], [-0.1029272183996397, 0.0006546875278865549, 0.06573101167093043, 0.01508632573818458, -0.18307872659453617, 0.1089771467210019, -0.02671576042206813, 0.10951885382263615, 1.2480178002149955e-10, 9.894562946755059e-11, 0.0]])+logical(np.loadtxt(asset(START),delimiter=',')[0].reshape(2,11))
+    return np.array(
+        [
+            [
+                0.00854478408102799,
+                -0.0005685193702706925,
+                -0.0029023886153951572,
+                0.0022527044638898097,
+                0.012933612481204726,
+                -0.006541629717416342,
+                -0.0007527665424453961,
+                -0.00791079947034401,
+                2.4869134529481585e-12,
+                9.472977957614148e-13,
+                0.0,
+            ],
+            [
+                -0.1029272183996397,
+                0.0006546875278865549,
+                0.06573101167093043,
+                0.01508632573818458,
+                -0.18307872659453617,
+                0.1089771467210019,
+                -0.02671576042206813,
+                0.10951885382263615,
+                1.2480178002149955e-10,
+                9.894562946755059e-11,
+                0.0,
+            ],
+        ]
+    ) + logical(np.loadtxt(asset(START), delimiter=",")[0].reshape(2, 11))
+
+
 class Backend:
-    def __init__(self,config='configs/bench.yaml'):
-        cfg=yaml.safe_load(Path(config).read_text())
-        self.cfg=cfg['provisional']
-        self.limits=np.array([a['scene_jaw_joint_limits_min_max_speed'] for a in baseline()['arms'].values()])
-        key=hashlib.sha256((str(cfg)+sha(ROOT/'simulation/build.py')+sha(B/'SHA256SUMS')).encode()).hexdigest()
-        stamp=OUT/'version'
-        if not stamp.exists() or stamp.read_text()!=key:
+    def __init__(self, config="configs/bench.yaml"):
+        cfg = yaml.safe_load(Path(config).read_text())
+        self.specs = cfg["arms"]
+        self.cfg = cfg["provisional"]
+        self.limits = np.array(
+            [
+                a["scene_jaw_joint_limits_min_max_speed"]
+                for a in baseline()["arms"].values()
+            ]
+        )
+        key = hashlib.sha256(
+            (
+                str(cfg) + sha(ROOT / "simulation/build.py") + sha(B / "SHA256SUMS")
+            ).encode()
+        ).hexdigest()
+        stamp = OUT / "version"
+        if not stamp.exists() or stamp.read_text() != key:
             generate(cfg)
             stamp.write_text(key)
-        self.m=m=mj.MjModel.from_xml_path(str(OUT/'bench.xml'))
-        self.d=mj.MjData(m)
-        self.index=np.array([[m.joint(s+j).qposadr[0] for j in [*map(str,range(1,11)),'jaw1','jaw2']] for s in 'LR'])
-        self.disks=np.array([[m.joint(s+'disk'+str(j)).qposadr[0] for j in range(1,5)] for s in 'LR'])
-        ids=np.flatnonzero(m.geom_group==3).tolist()+[m.geom('bench').id]+[m.geom('scope'+str(k)).id for k in range(4)]
-        def test(i,j):
-            a,b=m.geom(i).name,m.geom(j).name
-            k=lambda n:int(n[2:4]) if n[2:4]=='10' else int(n[2])
-            if a[0] not in 'LR':return False
-            if b.startswith('scope'):return True
-            if b=='bench':return k(a)>0
-            if a[0]!=b[0]:return True
-            return abs(k(a)-k(b))>1 and {k(a),k(b)}!={6,8}
-        self.pairs=np.array([(i,j) for i,j in itertools.combinations(ids,2) if test(i,j)])
-        self.ii,self.jj=self.pairs.T
-        self.r=m.geom_rbound[self.ii]+m.geom_rbound[self.jj]
+        self.m = m = mj.MjModel.from_xml_path(str(OUT / "bench.xml"))
+        self.d = mj.MjData(m)
+        self.index = np.array(
+            [
+                [
+                    m.joint(s + j).qposadr[0]
+                    for j in [*map(str, range(1, 11)), "jaw1", "jaw2"]
+                ]
+                for s in "LR"
+            ]
+        )
+        self.disks = np.array(
+            [
+                [m.joint(s + "disk" + str(j)).qposadr[0] for j in range(1, 5)]
+                for s in "LR"
+            ]
+        )
+        ids = (
+            np.flatnonzero(m.geom_group == 3).tolist()
+            + [m.geom("bench").id]
+            + [m.geom("scope" + str(k)).id for k in range(4)]
+        )
+
+        def test(i, j):
+            a, b = m.geom(i).name, m.geom(j).name
+            k = lambda n: int(n[2:4]) if n[2:4] == "10" else int(n[2])
+            if a[0] not in "LR":
+                return False
+            if b.startswith("scope"):
+                return True
+            if b == "bench":
+                return k(a) > 0
+            if a[0] != b[0]:
+                return True
+            return abs(k(a) - k(b)) > 1 and {k(a), k(b)} != {6, 8}
+
+        self.pairs = np.array(
+            [(i, j) for i, j in itertools.combinations(ids, 2) if test(i, j)]
+        )
+        self.ii, self.jj = self.pairs.T
+        self.r = m.geom_rbound[self.ii] + m.geom_rbound[self.jj]
         self.reset()
+
     def reset(self):
-        mj.mj_resetData(self.m,self.d)
+        mj.mj_resetData(self.m, self.d)
         self.set(init())
-    def set(self,q):
-        if q.shape!=(2,11) or not np.isfinite(q).all():raise ValueError('invalid state')
-        self.d.qpos[self.index]=np.column_stack((q[:,:10],q[:,10]/2,-q[:,10]/2))
-        mj.mj_forward(self.m,self.d)
+
+    def set(self, q):
+        if q.shape != (2, 11) or not np.isfinite(q).all():
+            raise ValueError("invalid state")
+        self.d.qpos[self.index] = np.column_stack(
+            (q[:, :10], q[:, 10] / 2, -q[:, 10] / 2)
+        )
+        mj.mj_forward(self.m, self.d)
+
     def observe(self):
-        x=self.d.qpos[self.index]
-        return np.column_stack((x[:,:10],x[:,10]-x[:,11]))
-    def distances(self,cut=.03):
-        m,d=self.m,self.d
-        diff=d.geom_xpos[self.ii]-d.geom_xpos[self.jj]
-        near=np.flatnonzero(np.einsum('ij,ij->i',diff,diff)<(cut+self.r)**2)
-        out=[]
-        for i,j in self.pairs[near]:
-            ft=np.empty(6)
-            v=mj.mj_geomDistance(m,d,i,j,cut,ft)
-            if v<cut:out.append((v,int(i),int(j),ft))
-        return sorted(out,key=lambda row:row[0])
-    def distance(self,cut=.03):
-        hits=self.distances(cut)
-        if not hits:return cut,'clear'
-        v,i,j,_=hits[0]
-        return v,self.m.geom(i).name+'/'+self.m.geom(j).name
-    def valid(self,q):
-        j=raw(q)
-        return np.isfinite(q).all() and np.all(j>=self.limits[:,:,0]-1e-10) and np.all(j<=self.limits[:,:,1]+1e-10) and np.all((q[:,10]>=0)&(q[:,10]<=self.cfg['grip_max']))
-    def step(self,dq):
-        q=self.observe()
-        dt=self.m.opt.timestep
-        end=q+dq*dt
-        if not self.valid(end) or np.any(abs(raw(dq))>self.limits[:,:,2]+1e-9):return 'limit'
-        self.d.qvel[self.index]=np.column_stack((dq[:,:10],dq[:,10]/2,-dq[:,10]/2))
-        original=self.d.qpos.copy()
+        x = self.d.qpos[self.index]
+        return np.column_stack((x[:, :10], x[:, 10] - x[:, 11]))
+
+    def distances(self, cut=0.03):
+        m, d = self.m, self.d
+        diff = d.geom_xpos[self.ii] - d.geom_xpos[self.jj]
+        near = np.flatnonzero(np.einsum("ij,ij->i", diff, diff) < (cut + self.r) ** 2)
+        out = []
+        for i, j in self.pairs[near]:
+            ft = np.empty(6)
+            v = mj.mj_geomDistance(m, d, i, j, cut, ft)
+            if v < cut:
+                out.append((v, int(i), int(j), ft))
+        return sorted(out, key=lambda row: row[0])
+
+    def distance(self, cut=0.03):
+        hits = self.distances(cut)
+        if not hits:
+            return cut, "clear"
+        v, i, j, _ = hits[0]
+        return v, self.m.geom(i).name + "/" + self.m.geom(j).name
+
+    def valid(self, q):
+        j = raw(q)
+        return (
+            np.isfinite(q).all()
+            and np.all(j >= self.limits[:, :, 0] - 1e-10)
+            and np.all(j <= self.limits[:, :, 1] + 1e-10)
+            and np.all((q[:, 10] >= 0) & (q[:, 10] <= self.cfg["grip_max"]))
+        )
+
+    def step(self, dq):
+        q = self.observe()
+        dt = self.m.opt.timestep
+        end = q + dq * dt
+        if not self.valid(end) or np.any(abs(raw(dq)) > self.limits[:, :, 2] + 1e-9):
+            return "limit"
+        self.d.qvel[self.index] = np.column_stack(
+            (dq[:, :10], dq[:, 10] / 2, -dq[:, 10] / 2)
+        )
+        original = self.d.qpos.copy()
         # Bound relative point travel between tests using conservative radii
         # (m per rad). Each pair can move by twice the fastest arm displacement.
-        speed=np.max(abs(dq)@np.array([2.4]*6+[1.,.1,.06,.04,.02]))
-        clearance=self.cfg['margin_m']+speed*dt*.5
-        if speed==0:
-            v,pair=self.distance(clearance)
-            if v<clearance:return pair
-            self.d.time+=dt
-            return ''
-        for _ in range(2):
-            mj.mj_integratePos(self.m,self.d.qpos,self.d.qvel,dt/2)
-            mj.mj_forward(self.m,self.d)
-            v,pair=self.distance(clearance)
-            if v<clearance:
-                self.d.qvel[:]=0
-                np.copyto(self.d.qpos,original)
-                mj.mj_forward(self.m,self.d)
+        speed = np.max(abs(dq) @ np.array([2.4] * 6 + [1.0, 0.1, 0.06, 0.04, 0.02]))
+        clearance = self.cfg["margin_m"] + speed * dt * 0.5
+        if speed == 0:
+            v, pair = self.distance(clearance)
+            if v < clearance:
                 return pair
-        self.d.time+=dt
-        return ''
-    def close(self):pass
+            self.d.time += dt
+            return ""
+        for _ in range(2):
+            mj.mj_integratePos(self.m, self.d.qpos, self.d.qvel, dt / 2)
+            mj.mj_forward(self.m, self.d)
+            v, pair = self.distance(clearance)
+            if v < clearance:
+                self.d.qvel[:] = 0
+                np.copyto(self.d.qpos, original)
+                mj.mj_forward(self.m, self.d)
+                return pair
+        self.d.time += dt
+        return ""
+
+    def close(self):
+        pass
