@@ -1,0 +1,49 @@
+"""Fixed 10 s bimanual trajectories with translation, orientation and grip."""
+import multiprocessing as mp
+import numpy as np
+import json,time,sys
+from .run import Backend,Servo,actual,error,interpolate,Path
+def one(index):
+    b.reset()
+    rng=np.random.default_rng(np.random.SeedSequence([260909,10,index]))
+    initial=[actual(b,i)[0] for i in (0,1)]
+    grip=b.observe()[:,10]
+    s=Servo(b)
+    worst=np.zeros((2,4))
+    trace=[]
+    move=np.zeros((2,6))
+    for k in range(2):
+        direction=rng.normal(size=3)
+        direction/=np.linalg.norm(direction)
+        if index%2==k:move[k,:3]=direction*.001
+        else:move[k,3:]=direction*.05
+    def profile(t):
+        return np.sin(t*np.pi/5)**3
+    def sample():
+        t=b.d.time
+        x=profile(t)
+        for k in range(2):
+            pose,r=actual(b,k)
+            err=error(interpolate(initial[k],move[k],x),pose)
+            worst[k]=np.maximum(worst[k],[np.linalg.norm(err[:3])*1e3,np.linalg.norm(err[3:])*180/np.pi,r*1e3,abs(b.observe()[k,10]-grip[k]-.05*x)])
+    why=''
+    try:
+        for j in range(1000):
+            v=profile((j+1)*.01)
+            targets=[interpolate(initial[i],move[i],v) for i in (0,1)]
+            dq=s.solve(targets,grip+.05*v)
+            s.apply(dq,sample)
+            trace.append(np.r_[b.d.time,b.observe().ravel(),dq.ravel(),s.diag['sigma'],s.diag['distance'][0],worst.ravel()])
+    except ValueError as e:why=str(e)
+    np.savez_compressed(out/f'{index}.npz',move=move,trace=trace)
+    result=dict(index=index,why=why,steps=len(trace),worst=worst.tolist(),ok=bool(len(trace)==1000 and np.all(worst[:,:3]<=[.2,.5,.1])))
+    (out/f'{index}.json').write_text(json.dumps(result))
+    print(result,flush=True)
+    return result['ok']
+if __name__=='__main__':
+    out=Path('runs/s2')/('continuous-'+str(time.time_ns()))
+    out.mkdir()
+    print(out,flush=True)
+    b=Backend()
+    with mp.get_context('fork').Pool(6) as pool:passed=pool.map(one,range(40),chunksize=1)
+    if not all(passed):sys.exit(1)
