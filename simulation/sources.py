@@ -24,3 +24,8 @@ def asset(name):
     return p
 def baseline():
     return json.loads(asset('calibration/scene_reference.json').read_text())
+
+START='reference/autostitch/VisionRegrasp/input/starts.csv'
+approved[START]=next(r['sha256'] for r in records if r['logical_path']==START)
+CAM='reference/autostitch/VisionCycle/report/two7/calibration.csv'
+approved[CAM]=next(r['sha256'] for r in records if r['logical_path']==CAM)

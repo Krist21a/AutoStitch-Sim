@@ -1,0 +1,13 @@
+arms:
+  L: {operator_hand: left, model: ur5, scene_id: L_ur5_base, serial: null, install_site: null, role: null, tool_id: 420006}
+  R: {operator_hand: right, model: ur5e, scene_id: R_ur5e_base, serial: null, install_site: null, role: null, tool_id: 420006}
+calibration_id: scene_reference
+provisional:
+  mounting: scene_only
+  dynamics: kinematic
+  disks: manual_only
+  physics_dt: 0.002
+  control_dt: 0.01
+  margin_m: 0.001
+  acceleration: [3,3,3,3,3,3,0.1,1,1,1,1]
+  grip_max: 0.6
