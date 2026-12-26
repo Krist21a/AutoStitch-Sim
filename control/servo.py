@@ -1,7 +1,7 @@
 from .guards import goal_guard,collision_kind
 import numpy as np
 from scipy import sparse
-from scipy.linalg import block_diag
+
 import osqp
 from kinematics.chain import Chain,error,exp,damp
 from simulation.backend import mj,baseline,raw
@@ -71,8 +71,8 @@ class Servo:
             # Joint centering is subordinate to TCP and fixed port.
             center=(L[sl]+U[sl])/2
             bias=(center-q[k])*.001
-            H[sl,sl]+=A.T@A+np.eye(11)*(lam**2+1e-8)
-            f[sl]-=A.T@y+lam**2*bias+self.prev[sl]*1e-8
+            H[sl,sl]+=A.T@A+np.eye(11)*(lam**2+2e-6)
+            f[sl]-=A.T@y+lam**2*bias+self.prev[sl]*2e-6
             H[sl.stop-1,sl.stop-1]+=.01
             f[sl.stop-1]-=.01*(grip[k]-q[k,10])/dt
             add(D@block,-e/dt,-e/dt)
@@ -81,6 +81,32 @@ class Servo:
             if v<b.cfg['margin_m']:raise ValueError(collision_kind(b.m.geom(i).name+'/'+b.m.geom(j).name))
             grad=self.gradient(i,j,ft)
             add([grad],[-(v-b.cfg['margin_m'])*7],[np.inf])
+        # Solve the equality QP first. Add violated inequality rows one at a time.
+        A=np.asarray(rows)
+        low,high=np.asarray(lo),np.asarray(hi)
+        eq=low==high
+        E=A[eq]
+        y=low[eq]
+        G=np.concatenate([A[~eq],-A[~eq]])
+        h=np.r_[high[~eq],-low[~eq]]
+        working=[]
+        for _ in range(15):
+            C=np.vstack([E,G[working]])
+            M=np.block([[H,C.T],[C,np.zeros((len(C),len(C)))]])
+            try:sol=np.linalg.solve(M,np.r_[-f,y,h[working]])
+            except np.linalg.LinAlgError:break
+            v=sol[:22]
+            slack=G@v-h
+            if slack.max()>1e-10:
+                j=int(slack.argmax())
+                if j in working:break
+                working.append(j)
+            elif working and np.min(sol[22+len(E):]) < -1e-10:
+                working.pop(int(np.argmin(sol[22+len(E):])))
+            elif np.all(np.isfinite(v)) and np.max(abs(E@v-y),initial=0)<1e-9:
+                self.diag=dict(sigma=min(sig,default=0),status='active-set',distance=b.distance())
+                return v.reshape(2,11)
+            else:break
         solver=osqp.OSQP()
         if np.any(np.array(lo)>np.array(hi)+1e-10):raise ValueError('braking')
         solver.setup(P=sparse.csc_matrix(H*1e4),q=f*1e4,A=sparse.csc_matrix(np.asarray(rows)),
@@ -95,8 +121,10 @@ class Servo:
         if not np.isfinite(v).all():raise ValueError('nonfinite')
         delta=v-self.prev.reshape(2,11)
         if np.any(np.maximum(abs(raw(delta)),abs(delta)).ravel()>self.acc*self.dt+1e-9):raise ValueError('acceleration')
-        for _ in range(round(self.dt/b.m.opt.timestep)):
-            reason=b.step(v)
+        steps=round(self.dt/b.m.opt.timestep)
+        for i in range(1,steps+1):
+            # Linear velocity ramp enforces the acceleration bound at each physics step.
+            reason=b.step(v-delta*(1-i/steps))
             if reason:raise ValueError(reason)
             for k,s in enumerate('LR'):
                 a=b.d.site(s+'rod0').xpos
