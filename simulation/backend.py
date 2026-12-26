@@ -77,11 +77,16 @@ class Backend:
         dt=self.m.opt.timestep
         end=q+dq*dt
         if not self.valid(end) or np.any(abs(raw(dq))>self.limits[:,:,2]+1e-9):return 'limit'
-        for a in (.5,1.):
-            self.set(q+dq*(dt*a))
+        self.d.qvel[self.index]=np.column_stack((dq[:,:10],dq[:,10]/2,-dq[:,10]/2))
+        original=self.d.qpos.copy()
+        for _ in range(2):
+            mj.mj_integratePos(self.m,self.d.qpos,self.d.qvel,dt/2)
+            mj.mj_forward(self.m,self.d)
             v,pair=self.distance(self.cfg['margin_m'])
             if v<self.cfg['margin_m']:
-                self.set(q)
+                self.d.qvel[:]=0
+                np.copyto(self.d.qpos,original)
+                mj.mj_forward(self.m,self.d)
                 return pair
         self.d.time+=dt
         return ''
