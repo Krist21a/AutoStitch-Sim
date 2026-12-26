@@ -80,7 +80,8 @@ class Servo:
         for v,i,j,ft in nearest:
             if v<b.cfg['margin_m']:raise ValueError(collision_kind(b.m.geom(i).name+'/'+b.m.geom(j).name))
             grad=self.gradient(i,j,ft)
-            add([grad],[-(v-b.cfg['margin_m'])*7],[np.inf])
+            reserve=min(.0015,max(0.,v-b.cfg['margin_m'])*.85)
+            add([grad],[-(v-b.cfg['margin_m']-reserve)*7],[np.inf])
         # Solve the equality QP first. Add violated inequality rows one at a time.
         A=np.asarray(rows)
         low,high=np.asarray(lo),np.asarray(hi)

@@ -1,4 +1,4 @@
-import glfw,time,argparse
+import glfw,time,argparse,threading
 from .views import *
 
 def run(control=None):
@@ -87,9 +87,51 @@ def run(control=None):
     previous=set()
     old_phase=-1
     frames=0
+    mutex=threading.RLock()
+    done=threading.Event()
+    errors=[]
+    def physics():
+        nonlocal tick,msg,last_tick
+        try:
+            while not done.is_set():
+                delay=tick-time.monotonic()
+                if delay>0:done.wait(delay)
+                with mutex:
+                    if done.is_set():break
+                    now=time.monotonic()
+                    if now-tick>.1:
+                        stop()
+                        tick=now
+                        msg='Frame delay - input cleared'
+                    while tick<=now:
+                        tick+=.01
+                        if pause:continue
+                        if ctrl:
+                            before=time.monotonic()
+                            msg=ctrl.update(keys,hand,speed)
+                            print(json.dumps(dict(t=before-start,dt=before-last_tick,sim=b.d.time,
+                                q=b.observe().tolist(),cmd=ctrl.c.prev.tolist(),msg=msg,diag=ctrl.c.diag,
+                                target=[g[:3,3].tolist() for g in getattr(ctrl,'targets',[])],
+                                actual=[b.d.site(side+'tcp').xpos.tolist() for side in 'LR'])),file=log)
+                            last_tick=before
+                            continue
+                        sign=int(262 in keys)-int(263 in keys)
+                        dq=np.zeros((2,11))
+                        if axis<11:dq[hand,axis]=sign*speed*(.009 if axis==6 else .19)
+                        else:b.d.qpos[b.disks[hand,axis-11]]+=.005*sign*speed
+                        dq[hand,10]+=.2*(int(71 in keys)-int(66 in keys))
+                        for _ in range(5):
+                            msg=b.step(dq)
+                            if msg:break
+        except BaseException as e:
+            errors.append(e)
+            done.set()
+    worker=threading.Thread(target=physics)
+    worker.start()
     try:
         while not glfw.window_should_close(w):
-            glfw.poll_events()
+            if errors:raise errors[0]
+            with mutex:glfw.poll_events()
             now=time.monotonic()
             if args.seconds and now-start>=args.seconds:break
             phase=int((now-start)/62)
@@ -104,56 +146,43 @@ def run(control=None):
             if previous!=keys:
                 print(json.dumps(dict(input_s=now-start,keys=sorted(keys),hand=hand)),file=log)
                 previous=keys.copy()
-            if now-tick>.1:
-                stop()
-                tick=now
-                msg='Frame delay - input cleared'
-            while tick<=now:
-                tick+=.01
-                if pause:continue
-                if ctrl:
-                    before=time.monotonic()
-                    msg=ctrl.update(keys,hand,speed)
-                    print(json.dumps(dict(t=before-start,dt=before-last_tick,sim=b.d.time,
-                        q=b.observe().tolist(),cmd=ctrl.c.prev.tolist(),msg=msg,diag=ctrl.c.diag,
-                        target=[g[:3,3].tolist() for g in getattr(ctrl,'targets',[])],
-                        actual=[b.d.site(side+'tcp').xpos.tolist() for side in 'LR'])),file=log)
-                    last_tick=before
-                    continue
-                sign=int(262 in keys)-int(263 in keys)
-                dq=np.zeros((2,11))
-                if axis<11:dq[hand,axis]=sign*speed*(.009 if axis==6 else .19)
-                else:b.d.qpos[b.disks[hand,axis-11]]+=.005*sign*speed
-                dq[hand,10]+=.2*(int(71 in keys)-int(66 in keys))
-                for _ in range(5):
-                    msg=b.step(dq)
-                    if msg:break
             width,height=glfw.get_framebuffer_size(w)
             rect=mj.MjrRect(0,0,width,height)
-            mj.mjv_updateScene(m,b.d,opt,None,cams[view],mj.mjtCatBit.mjCAT_ALL,scene)
+            with mutex:
+                mj.mjv_updateScene(m,b.d,opt,None,cams[view],mj.mjtCatBit.mjCAT_ALL,scene)
+                draw_time=b.d.time
+                draw_q=b.observe()
+                disks=b.d.qpos[b.disks].copy()
+                if ctrl and opt.frame and hasattr(ctrl,'targets'):
+                    overlay=[tuple(b.d.site(s+n).xpos.copy() for n in ('port','rod0','rod1'))+(ctrl.targets[i][:3,3].copy(),) for i,s in enumerate('LR')]
+                else:overlay=[]
             if view>=4:scene.flags[mj.mjtRndFlag.mjRND_SHADOW]=0
             else:scene.flags[mj.mjtRndFlag.mjRND_SHADOW]=1
-            if ctrl and opt.frame and hasattr(ctrl,'targets'):
-                for i,s in enumerate('LR'):
-                    p=b.d.site(s+'port').xpos
-                    a=b.d.site(s+'rod0').xpos
-                    u=b.d.site(s+'rod1').xpos-a
-                    for pos,color in [(a+u*((p-a)@u/(u@u)),[.9,.2,.1,1]),(ctrl.targets[i][:3,3],[.1,.9,.7,.8])]:
+            if overlay:
+                for p,a,end,target in overlay:
+                    u=end-a
+                    for pos,color in [(a+u*((p-a)@u/(u@u)),[.9,.2,.1,1]),(target,[.1,.9,.7,.8])]:
                         mj.mjv_initGeom(scene.geoms[scene.ngeom],mj.mjtGeom.mjGEOM_SPHERE,np.ones(3)*.0015,pos,np.eye(3).ravel(),np.array(color,dtype=np.float32))
                         scene.ngeom+=1
             mj.mjr_render(rect,scene,context)
             if hud or msg:
-                val=b.observe()[min(1,hand),axis] if axis<11 else b.d.qpos[b.disks[hand,axis-11]]
+                val=draw_q[min(1,hand),axis] if axis<11 else disks[hand,axis-11]
                 name=['UR1','UR2','UR3','UR4','UR5','UR6','Insertion','Roll','Pitch','Yaw','Grip','Disk1','Disk2','Disk3','Disk4'][axis]
                 state=['Left UR5','Right UR5e','Both'][hand]
                 status=ctrl.status if ctrl else f'{name} {val:.4f} '+('m' if axis==6 else 'rad')
                 line=f'{state}   {status}   x{speed}   provisional   '+('PAUSED' if pause else '')+'  '+msg
                 mj.mjr_overlay(0,mj.mjtGridPos.mjGRID_BOTTOMLEFT,rect,line,'',context)
+            if frames==10:
+                rgb=np.empty((height,width,3),np.uint8)
+                mj.mjr_readPixels(rgb,None,rect,context)
+                Image.fromarray(rgb[::-1]).save(directory/'window.png')
             glfw.swap_buffers(w)
             frames+=1
-            frame_times.append((time.monotonic()-start,b.d.time,view,int(opt.frame)))
-            if not args.benchmark:time.sleep(max(0,1/90-(time.monotonic()-now)))
+            frame_times.append((time.monotonic()-start,draw_time,view,int(opt.frame)))
+            time.sleep(max(0,1/90-(time.monotonic()-now)))
     finally:
+        done.set()
+        worker.join()
         log.close()
         np.save(directory/'frames.npy',frame_times)
         print('frames',frames,'elapsed',time.monotonic()-start,'status',msg,'q',b.observe())
