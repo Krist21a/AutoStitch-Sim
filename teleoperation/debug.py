@@ -46,8 +46,9 @@ class Teleop:
             t[:3,:3]=exp(v[3:6]*.01)@t[:3,:3]
             goals.append(t)
             grip[k]=np.clip(grip[k]+v[6]*.01,0,.6)
-            active.append(bool(np.any(v) or np.max(abs(self.c.prev.reshape(2,11)[k]))>1.e-6))
+            active.append(bool(np.any(v) or np.max(abs(self.c.prev.reshape(2,11)[k]))>1.e-5))
         if self.braking and not np.any(self.vel):self.braking=False
+        self.targets=goals
         try:
             if any(active):
                 dq=self.c.solve(goals,grip,active)

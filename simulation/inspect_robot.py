@@ -6,7 +6,11 @@ def run(control=None):
     p.add_argument('--config',default='configs/bench.yaml')
     p.add_argument('--seconds',type=float,default=0)
     p.add_argument('--size',type=int,default=1440)
+    p.add_argument('--benchmark',action='store_true',help='live 3 x 60 s instrumented input test')
     args=p.parse_args()
+    if args.benchmark:
+        args.size=1920
+        args.seconds=186
     b=Backend(args.config)
     ctrl=control(b) if control else None
     if not glfw.init():raise RuntimeError("GLFW initialization failed")
@@ -73,13 +77,33 @@ def run(control=None):
     glfw.set_scroll_callback(w,lambda w,x,y:mj.mjv_moveCamera(m,mj.mjtMouse.mjMOUSE_ZOOM,0,-.05*y,scene,cams[view]))
     glfw.set_key_callback(w,key)
     glfw.set_window_focus_callback(w,stop)
+    directory=ROOT/'runs'/('s2' if ctrl else 's1')/str(time.time_ns())
+    directory.mkdir(parents=True)
+    print(directory,flush=True)
+    log=(directory/'events.jsonl').open('w')
     start=tick=time.monotonic()
+    frame_times=[]
+    last_tick=start
+    previous=set()
+    old_phase=-1
     frames=0
     try:
         while not glfw.window_should_close(w):
             glfw.poll_events()
             now=time.monotonic()
             if args.seconds and now-start>=args.seconds:break
+            phase=int((now-start)/62)
+            if args.benchmark:
+                if phase!=old_phase:
+                    old_phase=phase
+                    view=4 if phase==0 else 0
+                    opt.frame=mj.mjtFrame.mjFRAME_BODY if phase==2 else 0
+                    opt.sitegroup[4]=int(phase==2)
+                cycle=int((now-start)*2)%8
+                keys=set([{68},{},{65},{},{71},{},{66},{}][cycle])
+            if previous!=keys:
+                print(json.dumps(dict(input_s=now-start,keys=sorted(keys),hand=hand)),file=log)
+                previous=keys.copy()
             if now-tick>.1:
                 stop()
                 tick=now
@@ -88,7 +112,13 @@ def run(control=None):
                 tick+=.01
                 if pause:continue
                 if ctrl:
+                    before=time.monotonic()
                     msg=ctrl.update(keys,hand,speed)
+                    print(json.dumps(dict(t=before-start,dt=before-last_tick,sim=b.d.time,
+                        q=b.observe().tolist(),cmd=ctrl.c.prev.tolist(),msg=msg,diag=ctrl.c.diag,
+                        target=[g[:3,3].tolist() for g in getattr(ctrl,'targets',[])],
+                        actual=[b.d.site(side+'tcp').xpos.tolist() for side in 'LR'])),file=log)
+                    last_tick=before
                     continue
                 sign=int(262 in keys)-int(263 in keys)
                 dq=np.zeros((2,11))
@@ -101,6 +131,16 @@ def run(control=None):
             width,height=glfw.get_framebuffer_size(w)
             rect=mj.MjrRect(0,0,width,height)
             mj.mjv_updateScene(m,b.d,opt,None,cams[view],mj.mjtCatBit.mjCAT_ALL,scene)
+            if view>=4:scene.flags[mj.mjtRndFlag.mjRND_SHADOW]=0
+            else:scene.flags[mj.mjtRndFlag.mjRND_SHADOW]=1
+            if ctrl and opt.frame and hasattr(ctrl,'targets'):
+                for i,s in enumerate('LR'):
+                    p=b.d.site(s+'port').xpos
+                    a=b.d.site(s+'rod0').xpos
+                    u=b.d.site(s+'rod1').xpos-a
+                    for pos,color in [(a+u*((p-a)@u/(u@u)),[.9,.2,.1,1]),(ctrl.targets[i][:3,3],[.1,.9,.7,.8])]:
+                        mj.mjv_initGeom(scene.geoms[scene.ngeom],mj.mjtGeom.mjGEOM_SPHERE,np.ones(3)*.0015,pos,np.eye(3).ravel(),np.array(color,dtype=np.float32))
+                        scene.ngeom+=1
             mj.mjr_render(rect,scene,context)
             if hud or msg:
                 val=b.observe()[min(1,hand),axis] if axis<11 else b.d.qpos[b.disks[hand,axis-11]]
@@ -111,7 +151,11 @@ def run(control=None):
                 mj.mjr_overlay(0,mj.mjtGridPos.mjGRID_BOTTOMLEFT,rect,line,'',context)
             glfw.swap_buffers(w)
             frames+=1
+            frame_times.append((time.monotonic()-start,b.d.time,view,int(opt.frame)))
+            if not args.benchmark:time.sleep(max(0,1/90-(time.monotonic()-now)))
     finally:
+        log.close()
+        np.save(directory/'frames.npy',frame_times)
         print('frames',frames,'elapsed',time.monotonic()-start,'status',msg,'q',b.observe())
         context.free()
         glfw.destroy_window(w)
