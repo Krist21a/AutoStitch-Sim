@@ -1,0 +1,15 @@
+# S3 simulation assumptions only. Local origin is the centre of the training rack.
+center_m: [0, -0.524, 0.625]
+wire_radius_m: 0.000396
+density_kg_m3: 7800
+gravity_m_s2: 9.81
+physics_dt: 0.00025
+contact_time_s: 0.001
+jaw_friction: [1.1, 0.00045, 0.00035]
+pad_half_size_m: [0.00052, 0.00235, 0.00078]
+pad_center_y_m: 0.00710
+grasp_y_m: 0.0073
+grasp_angle_rad: 0.80
+hold_grip_rad: 0.105
+open_grip_rad: 0.38
+lift_m: 0.006

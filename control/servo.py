@@ -63,7 +63,11 @@ class Servo:
 
         def bounds(A, x, lower, upper, v, a):
             def brake(d):
-                return np.minimum(d / dt, np.sqrt(np.maximum(0, 2 * a * d)) * 0.8)
+                # The first physics substeps still contain the old velocity.
+                # Leave at least two control ticks near a joint stop so a
+                # bounded acceleration can brake the interpolated command.
+                offset = 1.6 * a * dt
+                return 0.8 * (np.sqrt(offset**2 + 2 * a * np.maximum(0, d)) - offset)
 
             add(
                 A,

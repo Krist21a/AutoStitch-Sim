@@ -59,6 +59,9 @@ def init():
 
 
 class Backend:
+    def load_model(self, path):
+        return mj.MjModel.from_xml_path(str(path))
+
     def __init__(self, config="configs/bench.yaml"):
         cfg = yaml.safe_load(Path(config).read_text())
         self.specs = cfg["arms"]
@@ -81,7 +84,7 @@ class Backend:
         if not stamp.exists() or stamp.read_text() != key:
             generate(cfg)
             stamp.write_text(key)
-        self.m = m = mj.MjModel.from_xml_path(str(OUT / "bench.xml"))
+        self.m = m = self.load_model(OUT / "bench.xml")
         self.d = mj.MjData(m)
         self.index = np.array(
             [
@@ -133,6 +136,9 @@ class Backend:
             ]
         )
         self.ii, self.jj = self.pairs.T
+        self.proxies, inv = np.unique(self.pairs.ravel(), return_inverse=True)
+        self.proxy_pairs = inv.reshape(-1, 2)
+        self.aabb = m.geom_aabb[self.proxies]
         self.r = m.geom_rbound[self.ii] + m.geom_rbound[self.jj]
         self.reset()
 
@@ -156,6 +162,16 @@ class Backend:
         m, d = self.m, self.d
         diff = d.geom_xpos[self.ii] - d.geom_xpos[self.jj]
         near = np.flatnonzero(np.einsum("ij,ij->i", diff, diff) < (cut + self.r) ** 2)
+        # A second conservative broad phase for long instruments and the table.
+        # Each transformed local AABB contains the complete collision geometry.
+        rotation = d.geom_xmat[self.proxies].reshape(-1, 3, 3)
+        center = d.geom_xpos[self.proxies] + np.einsum(
+            "nij,nj->ni", rotation, self.aabb[:, :3]
+        )
+        extent = np.einsum("nij,nj->ni", abs(rotation), self.aabb[:, 3:])
+        i, j = self.proxy_pairs[near].T
+        sep = abs(center[i] - center[j]) - extent[i] - extent[j]
+        near = near[(sep <= cut + 1e-10).all(axis=1)]
         out = []
         for i, j in self.pairs[near]:
             ft = np.empty(6)

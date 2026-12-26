@@ -28,6 +28,10 @@ class Teleop:
     def stop(self):
         self.braking = True
 
+    def guided_command(self, poses, q, speed):
+        commands, arrived = approach(self.frame_goals, poses, speed)
+        return np.column_stack((commands, np.zeros(2))), arrived
+
     def update(self, keys, hand, speed):
         request = ord("F") in keys
         if not keys:
@@ -45,8 +49,8 @@ class Teleop:
         q = self.b.observe()
         states = [c.state(q[k]) for k, c in enumerate(self.c.chains)]
         if self.preparing:
-            commands, arrived = approach(
-                self.frame_goals, [state[0] for state in states], speed
+            commands, arrived = self.guided_command(
+                [state[0] for state in states], q, speed
             )
             self.ready = bool(arrived)
         else:
@@ -61,7 +65,7 @@ class Teleop:
         for k, (t, _, _, _, _, u) in enumerate(states):
             cmd = np.zeros(7)
             if self.preparing and not self.braking and not self.ready:
-                cmd[:6] = commands[k]
+                cmd[:] = commands[k]
             elif (
                 not request and not self.blocked and hand in (k, 2) and not self.braking
             ):

@@ -1,0 +1,18 @@
+# Synthetic paired film and thread. All mechanical properties are hypotheses in SI.
+planes_y: [-0.5262, -0.5287]
+center_xz: [-0.011, 0.630]
+spacing: 0.001
+node_mass: 0.000018
+edge_stiffness: 1.2
+foundation: 0.4
+damping: 0.006
+contact_stiffness: 2.0
+puncture_n: 0.00085
+drag_n: 0.00009
+thread_step: 0.002
+thread_radius: 0.00012
+thread_node_mass: 0.00000007
+thread_compliance: 0.00015
+floor_z: 0.6122
+integration_dt: 0.001
+tail_tolerance_m: 0.001

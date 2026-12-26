@@ -45,7 +45,28 @@ def install_camera_controls(window, model, current_camera):
     glfw.set_scroll_callback(window, scroll)
 
 
-def run(control=None):
+def sensor_images(b, cams, scene, context):
+    """Render the fixed stereo sensors in the window's offscreen framebuffer."""
+    pair = []
+    viewport = mj.MjrRect(0, 0, 1080, 960)
+    try:
+        mj.mjr_setBuffer(mj.mjtFramebuffer.mjFB_OFFSCREEN, context)
+        for label in ("left", "right"):
+            c = cams[VIEWS[label]]
+            mj.mjv_updateScene(
+                b.m, b.d, options(), None, c, mj.mjtCatBit.mjCAT_ALL, scene
+            )
+            optics(b.m, c, scene)
+            mj.mjr_render(viewport, scene, context)
+            rgb = np.empty((960, 1080, 3), np.uint8)
+            mj.mjr_readPixels(rgb, None, viewport, context)
+            pair.append(rgb[::-1].copy())
+    finally:
+        mj.mjr_setBuffer(mj.mjtFramebuffer.mjFB_WINDOW, context)
+    return pair
+
+
+def run(control=None, backend=Backend):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
     p.add_argument("--seconds", type=float, default=0)
@@ -58,7 +79,7 @@ def run(control=None):
     if args.benchmark:
         args.size = 1920
         args.seconds = 186
-    b = Backend(args.config)
+    b = backend(args.config)
     ctrl = control(b) if control else None
     jaws = JawVisibility(b) if ctrl else None
     if not glfw.init():
@@ -80,10 +101,14 @@ def run(control=None):
     keys = set()
     pause = False
     hud = True
-    speed = 1
+    task = getattr(ctrl, "stage", None)
+    automatic = False
+    speed = 2 if task else 1
     msg = ""
 
     def stop(*args):
+        nonlocal automatic
+        automatic = False
         keys.clear()
         if ctrl:
             ctrl.stop()
@@ -94,6 +119,16 @@ def run(control=None):
             keys.discard(k)
             return
         if action != glfw.PRESS:
+            return
+        nonlocal automatic
+        if task and k == glfw.KEY_ENTER and not pause:
+            if automatic:
+                stop()
+            elif not keys and not ctrl.fault and ctrl.phase != "Done":
+                automatic = True
+            return
+        if automatic and (k in (340, 344) or k in map(ord, "FDAWSEQGBTYLJIKUOP;NMV")):
+            stop()
             return
         if k == glfw.KEY_ESCAPE:
             glfw.set_window_should_close(win, True)
@@ -109,6 +144,8 @@ def run(control=None):
         elif k == 82:
             stop()
             b.reset()
+            if task:
+                pause = False
             if ctrl:
                 ctrl.reset()
             msg = ""
@@ -151,10 +188,10 @@ def run(control=None):
     install_camera_controls(w, m, lambda: cams[view])
     glfw.set_key_callback(w, key)
     glfw.set_window_focus_callback(w, stop)
-    directory = ROOT / "runs" / ("s2" if ctrl else "s1") / str(time.time_ns())
+    directory = ROOT / "runs" / (task or ("s2" if ctrl else "s1")) / str(time.time_ns())
     directory.mkdir(parents=True)
     print(directory, flush=True)
-    log = (directory / "events.jsonl").open("w")
+    log = (directory / "events.jsonl").open("w", buffering=1 if task else -1)
     start = tick = time.monotonic()
     frame_times = []
     last_tick = start
@@ -166,12 +203,14 @@ def run(control=None):
     errors = []
 
     def physics():
-        nonlocal tick, msg, last_tick
+        nonlocal tick, msg, last_tick, automatic, pause
         try:
             while not done.is_set():
                 delay = tick - time.monotonic()
                 if delay > 0:
                     done.wait(delay)
+                elif hasattr(b, "advance_task"):
+                    time.sleep(0.00025)
                 with mutex:
                     if done.is_set():
                         break
@@ -180,6 +219,10 @@ def run(control=None):
                         stop()
                         tick = now
                         msg = "Frame delay - input cleared"
+                    if hasattr(b, "advance_task"):
+                        # Keep the simulated step fixed, yielding to input when contact
+                        # solves take longer than one wall-clock control interval.
+                        tick = max(tick, now)
                     while tick <= now:
                         tick += 0.01
                         # Finish the bounded stop while paused. Resume never
@@ -189,11 +232,24 @@ def run(control=None):
                         ):
                             continue
                         if ctrl:
+                            if getattr(ctrl, "pending", False):
+                                continue
                             before = time.monotonic()
-                            msg = ctrl.update(keys, hand, speed)
+                            msg = ctrl.update({70} if automatic else keys, hand, speed)
+                            if task and (
+                                ctrl.fault or (ctrl.preparing and ctrl.phase == "Done")
+                            ):
+                                stop()
+                                pause = True
+                            elif automatic and msg:
+                                stop()
                             print(
                                 json.dumps(
                                     dict(
+                                        auto=automatic,
+                                        task=ctrl.telemetry()
+                                        if hasattr(ctrl, "telemetry")
+                                        else None,
                                         t=before - start,
                                         dt=before - last_tick,
                                         sim=b.d.time,
@@ -273,6 +329,16 @@ def run(control=None):
             if fixed:
                 mj.mjr_rectangle(full, 0.065, 0.08, 0.10, 1)
             with mutex:
+                if getattr(ctrl, "pending", False) and not pause:
+                    from perception.frame import capture
+
+                    ctrl.receive(capture(ctrl, sensor_images(b, cams, scene, context)))
+                    # A synchronous exposure explicitly holds the stopped robot.
+                    tick = time.monotonic()
+                    if ctrl.fault:
+                        msg = ctrl.fault
+                        pause = True
+                        stop()
                 mj.mjv_updateScene(
                     m, b.d, opt, None, cams[view], mj.mjtCatBit.mjCAT_ALL, scene
                 )
@@ -341,7 +407,14 @@ def run(control=None):
                     state = "Bimanual"
                 if counts is not None:
                     hint = f"Tips visible in both eyes    UR5 {counts[0]}/2    UR5e {counts[1]}/2"
-                    if not pause:
+                    if hasattr(ctrl, "hint"):
+                        hint += (
+                            "    "
+                            + ctrl.hint
+                            + "    Enter "
+                            + ("stop" if automatic else "auto")
+                        )
+                    elif not pause:
                         hint += "     Hold F to frame both arms   |   Release to brake"
                     mj.mjr_overlay(
                         0, mj.mjtGridPos.mjGRID_TOPLEFT, full, hint, "", context
@@ -362,6 +435,12 @@ def run(control=None):
                     + "  "
                     + msg
                 )
+                if task:
+                    line = ("AUTO   " if automatic else "") + line
+                    if ctrl.phase == "Done" or ctrl.fault:
+                        line += "\nR reset   |   Esc exit"
+                    elif pause:
+                        line += "\nSpace resume   |   Enter auto   |   R reset"
                 if view in (0, 4) and not msg and not opt.frame:
                     line += "    0 Mount   9 Stereo   F11/F12 L/R"
                 if ctrl and opt.frame:

@@ -1,0 +1,12 @@
+# Provisional offline task design. Dimensions in m, angles in rad.
+donor_arc: -0.64
+donor_slope: [-0.24, -0.22]
+receiver_arc: 1.0
+receiver_slope: [0.0, 0.22]
+handover_angle: 2.0
+draw_clearance: 0.0036
+open_grip: 0.32
+approach: 0.006
+park_offset: [0.026, 0.004, 0.018]
+path_error_m: 0.0005
+path_error_rad: 0.025
