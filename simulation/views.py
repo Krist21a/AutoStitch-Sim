@@ -60,6 +60,11 @@ def camera(b, i):
         c.type = mj.mjtCamera.mjCAMERA_FIXED
         c.fixedcamid = b.m.camera(EYES[i - 9]).id
         return c
+    if i == VIEWS["close"] and hasattr(b, "rows"):
+        # Operator-side witness view. It does not enter the stereo estimator.
+        c.lookat[:] = b.rows.mean(axis=0) + [0, 0, 0.003]
+        c.distance, c.azimuth, c.elevation = 0.064, 88, -42
+        return c
     if i == 11:
         c.lookat[:] = [0, -0.245, 0.877]
         c.distance, c.azimuth, c.elevation = 0.99, 9, -7

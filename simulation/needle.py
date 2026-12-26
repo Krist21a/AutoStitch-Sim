@@ -41,6 +41,8 @@ def arc(radius, angle):
 
 
 def rack(world, cfg):
+    if "preload" in cfg:
+        return
     center = np.array(cfg["center_m"])
     radius = np.linalg.norm(geometry()[2][0])
     r = cfg["wire_radius_m"]
@@ -118,12 +120,24 @@ def model(cfg):
             condim=6,
             friction=vec(cfg["jaw_friction"]),
         )
+    initial = cfg.get("preload")
     needle = node(
         world,
         "body",
         name="wire",
-        pos=vec(np.array(cfg["center_m"]) + [0, 0, 0.00002]),
-        quat=vec(np.roll(Rotation.from_matrix(RACK_R).as_quat(), 1)),
+        pos=vec(
+            initial[:3, 3]
+            if initial is not None
+            else np.array(cfg["center_m"]) + [0, 0, 0.00002]
+        ),
+        quat=vec(
+            np.roll(
+                Rotation.from_matrix(
+                    initial[:3, :3] if initial is not None else RACK_R
+                ).as_quat(),
+                1,
+            )
+        ),
     )
     node(needle, "freejoint", name="wire")
     markers = geometry()[2]

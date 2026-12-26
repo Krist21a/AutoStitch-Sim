@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
 
@@ -20,7 +21,7 @@ class Observation:
     rms: float
 
 
-def centroids(rgb):
+def centroids(rgb, *, fit_disk=False):
     r, g, b = rgb.transpose(2, 0, 1)
     masks = [
         (r > 200) & (g < 70) & (b < 139),
@@ -33,12 +34,30 @@ def centroids(rgb):
     for j, mask in enumerate(masks):
         y, x = np.nonzero(mask)
         if 18 <= len(x) <= 600 and max(np.ptp(x), np.ptp(y)) <= 32:
-            out[j] = [x.mean(), y.mean()]
+            if not fit_disk:
+                out[j] = [x.mean(), y.mean()]
+                continue
+            # The arc hides the centre of some spheres. Fit the outer
+            # silhouette rather than the centre of the remaining crescent.
+            pts = np.column_stack((x, y))
+            if (
+                min(np.ptp(x), np.ptp(y)) < 3
+                or np.linalg.matrix_rank(pts - pts.mean(0)) < 2
+            ):
+                continue
+            hull = pts[ConvexHull(pts).vertices]
+            A = np.column_stack((2 * hull, np.ones(len(hull))))
+            circle = np.linalg.lstsq(A, np.sum(hull**2, axis=1), rcond=None)[0]
+            center = circle[:2]
+            radii = np.linalg.norm(hull - center, axis=1)
+            if 2 < radii.mean() < 15 and np.ptp(radii) < 3:
+                out[j] = center
     return out
 
 
 class Stereo:
-    def __init__(self, rows, markers):
+    def __init__(self, rows, markers, *, fit_disk=False):
+        self.fit_disk = fit_disk
         self.model = np.asarray(markers)
         projections = []
         self.wh = rows[:, :2]
@@ -121,4 +140,6 @@ class Stereo:
             tuple(im.shape) != (int(h), int(w), 3) for im, (w, h) in zip(pair, self.wh)
         ):
             raise TrackingLost("sensor resolution")
-        return self.solve(np.stack([centroids(im) for im in pair]))
+        return self.solve(
+            np.stack([centroids(im, fit_disk=self.fit_disk) for im in pair])
+        )

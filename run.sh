@@ -14,5 +14,6 @@ case "$mode" in
   s4) exec .venv/bin/python -m teleoperation.vision --config configs/bench.yaml --view stereo "$@" ;;
   s5) exec .venv/bin/python -m teleoperation.mechanics --config configs/bench.yaml --view stereo "$@" ;;
   s6) exec .venv/bin/python -m teleoperation.stitch --config configs/bench.yaml --view stereo "$@" ;;
-  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6";exit 2 ;;
+  s7) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view close "$@" ;;
+  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6|s7";exit 2 ;;
 esac

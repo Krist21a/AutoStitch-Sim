@@ -232,6 +232,12 @@ def run(control=None, backend=Backend):
                         ):
                             continue
                         if ctrl:
+                            if task == "s7" and not (
+                                keys or automatic or ctrl.vel.any() or ctrl.c.prev.any()
+                            ):
+                                # Hold simulation time at rest. No prolonged creep
+                                # of a preloaded grasp while inspecting the scene.
+                                continue
                             if getattr(ctrl, "pending", False):
                                 continue
                             before = time.monotonic()
@@ -418,6 +424,16 @@ def run(control=None, backend=Backend):
                         hint += "     Hold F to frame both arms   |   Release to brake"
                     mj.mjr_overlay(
                         0, mj.mjtGridPos.mjGRID_TOPLEFT, full, hint, "", context
+                    )
+                if task == "s7" and counts is None:
+                    mj.mjr_overlay(
+                        0,
+                        mj.mjtGridPos.mjGRID_TOPLEFT,
+                        full,
+                        "S7   Right UR5e drives   |   Left UR5 draws and returns"
+                        "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo",
+                        "",
+                        context,
                     )
                 status = (
                     ctrl.status
