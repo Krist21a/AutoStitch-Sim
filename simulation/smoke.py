@@ -44,6 +44,8 @@ def render(out):
 
 def interactive(seconds):
     import mujoco.viewer
+    import threading
+    existing=set(threading.enumerate())
     m=mj.MjModel.from_xml_string(XML)
     d=mj.MjData(m)
     paused=False
@@ -53,6 +55,7 @@ def interactive(seconds):
             paused=not paused
             print('paused',paused,d.time,flush=True)
     with mujoco.viewer.launch_passive(m,d,key_callback=key) as v:
+        v.cam.type=mj.mjtCamera.mjCAMERA_FREE
         t=time.monotonic()
         n=0
         while v.is_running() and (not seconds or time.monotonic()-t<seconds):
@@ -63,6 +66,10 @@ def interactive(seconds):
             n+=1
             time.sleep(.005)
         print('sync',n,'sim time',d.time)
+    for thread in set(threading.enumerate())-existing:
+        if "_launch_internal" in thread.name:
+            thread.join(5)
+            assert not thread.is_alive()
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     g=p.add_mutually_exclusive_group(required=True)
