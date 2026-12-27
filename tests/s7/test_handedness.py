@@ -1,11 +1,9 @@
-"""Both operator displays keep the UR5e on the right, without changing sensor data."""
+"""Use the native axes for both eyes independently of robot assignments."""
 
 import numpy as np
 import mujoco as mj
 from simulation.sources import baseline, CAM, asset
 from simulation.views import (
-    operator_scope,
-    operator_pixels,
     camera,
     optics,
     options,
@@ -18,7 +16,7 @@ from simulation.visibility import JawVisibility
 from evaluation.scope import project
 
 
-def test_operator_eye_roll_preserves_sensors_and_bindings():
+def test_stereo_uses_native_sensors_and_unchanged_arm_bindings():
     b = PadBench()
     scene = mj.MjvScene(b.m, maxgeom=3000)
     cam = camera(b, VIEWS["stereo"])
@@ -27,7 +25,6 @@ def test_operator_eye_roll_preserves_sensors_and_bindings():
     mj.mjv_updateScene(b.m, b.d, options(), None, cam, mj.mjtCatBit.mjCAT_ALL, scene)
     optics(b.m, cam, scene)
     side_by_side(b, scene)
-    operator_scope(scene)
     xyz = JawVisibility(b).points(b).reshape(2, 2, 3).mean(axis=1)
     for k, (side, hand, model) in enumerate(
         (("L", "left", "ur5"), ("R", "right", "ur5e"))
@@ -45,14 +42,45 @@ def test_operator_eye_roll_preserves_sensors_and_bindings():
         d = b.d.camera(name)
         R = d.xmat.reshape(3, 3)
         np.testing.assert_allclose(g.forward, -R[:, 2], atol=1e-6)
-        np.testing.assert_allclose(g.up, -R[:, 1], atol=1e-6)
+        np.testing.assert_allclose(g.up, R[:, 1], atol=1e-6)
         np.testing.assert_allclose(g.pos, d.xpos, atol=1.0e-7)
         forward = np.array(g.forward)
         display_x = np.cross(forward, g.up)
         native = project(m, xyz)
-        display = operator_pixels(native, m[:2])
-        assert (xyz[1] - xyz[0]) @ display_x > 0
-        assert native[1, 0] < native[0, 0] and display[1, 0] > display[0, 0]
-        np.testing.assert_allclose(operator_pixels(display, m[:2]), native)
+        assert (xyz[1] - xyz[0]) @ display_x < 0
+        assert native[1, 0] < native[0, 0]
+        # All three axes of the physical optical frame, including down.
+        moved = project(m, xyz + display_x * 0.0002)
+        assert np.all(moved[:, 0] > native[:, 0])
+        moved = project(m, xyz + g.up * 0.0002)
+        assert np.all(moved[:, 1] < native[:, 1])
     np.testing.assert_array_equal(b.d.cam_xmat, mats)
     np.testing.assert_array_equal(b.observe(), q)
+
+
+def test_movie_preserves_left_and_right_sensor_rasters():
+    from PIL import Image
+    from evaluation.suture_movie import panel
+
+    # Both axes carry non-symmetric patterns. The eyes have distinct colours.
+    xy = np.indices((960, 1080), dtype=np.uint16)
+    eyes = [
+        Image.fromarray(
+            np.stack((xy[0] // 5, xy[1] // 5, xy[0] * 0 + k), axis=-1).astype(np.uint8)
+        )
+        for k in (52, 231)
+    ]
+    row = dict(
+        phase="1 Drive R",
+        command_phase="1 Drive R",
+        load_n=[0.0, 0.0, 0.1, 0.1],
+        material=dict(complete=0),
+        sim_s=0.0,
+        visual=None,
+    )
+    page = panel(*eyes, row)
+    for x, eye in zip((24, 820), eyes, strict=True):
+        np.testing.assert_array_equal(
+            np.asarray(page)[106:778, x : x + 756],
+            np.asarray(eye.resize((756, 672), Image.Resampling.LANCZOS)),
+        )

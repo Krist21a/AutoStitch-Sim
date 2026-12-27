@@ -12,8 +12,6 @@ from simulation.views import (
     camera,
     optics,
     options,
-    operator_scope,
-    operator_pixels,
     VIEWS,
 )
 from simulation.visibility import JawVisibility
@@ -24,6 +22,13 @@ def verify(folder):
     j = JawVisibility(b)
     spec = baseline()["arms"]
     for k, hand, model in (("L", "left", "ur5"), ("R", "right", "ur5e")):
+        for leaf in ("tip_006_1", "tip_006_2"):
+            child = b.m.geom(k + leaf).bodyid[0]
+            base = b.m.body(k + "base").id
+            while child and child != base:
+                child = b.m.body_parentid[child]
+            if child != base:
+                raise ValueError("Jaw/base attachment changed")
         if not (
             b.specs[k]["operator_hand"] == spec[k]["new_operator_by_model"] == hand
             and b.specs[k]["model"] == spec[k]["model"] == model
@@ -76,8 +81,8 @@ def verify(folder):
                 )
             )
             for eye, m in enumerate(matrices):
-                px = operator_pixels(project(m, points), m[:2])[:, 0]
-                mins[eye] = np.minimum(mins[eye], px[1::2] - px[::2])
+                px = project(m, points)[:, 0]
+                mins[eye] = np.minimum(mins[eye], px[::2] - px[1::2])
             step = row["step"]
             if step in events:
                 arm, expected = events[step]
@@ -99,7 +104,6 @@ def verify(folder):
                 c = camera(b, VIEWS[name])
                 view.update_scene(b.d, camera=c, scene_option=options())
                 optics(b.m, c, view.scene)
-                operator_scope(view.scene)
                 seg = view.render()
                 x = []
                 for ids in groups:
@@ -110,7 +114,7 @@ def verify(folder):
                     if not len(coords):
                         raise ValueError("Instrument missing")
                     x.append(float(coords.mean()))
-                if x[1] <= x[0]:
+                if x[0] <= x[1]:
                     raise ValueError("Wrong eye display")
                 examples.append(
                     dict(step=step, phase=phase, eye=name, visible_centroid_x=x)
@@ -125,12 +129,16 @@ def verify(folder):
         raise ValueError("Incomplete or reversed hand sequence")
     return dict(
         passed=True,
-        display_roll_deg=180,
+        display_roll_deg=0,
+        horizontal_reflection_per_eye=False,
+        sensor_sequence=["left", "right"],
+        native_instrument_order=["UR5e", "UR5"],
+        sensor_rows_unchanged=True,
         frames=frames,
         bindings=["operator left / UR5", "operator right / UR5e"],
         right_drive_checks=12,
         left_draw_checks=12,
-        min_horizontal_separation_px_by_eye=mins.tolist(),
+        min_ur5_minus_ur5e_px_by_eye_tcp_wrist=mins.tolist(),
         segmentation=examples,
     )
 

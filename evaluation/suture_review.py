@@ -4,7 +4,6 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image
 from evaluation.suture_movie import FPS, STRIDE
 
 
@@ -43,15 +42,6 @@ def review(folder):
         name = f"{m['step']:05}-stereo.png"
         if not (folder / name).is_file():
             raise FileNotFoundError(folder / name)
-        with Image.open(folder / name) as pair:
-            # Rotate each eye independently. Rotating a combined pair would
-            # incorrectly reverse the two sensor identities.
-            w, h = pair.width // 2, pair.height
-            display = Image.new("RGB", pair.size)
-            for k in (0, 1):
-                eye = pair.crop((w * k, 0, w * (k + 1), h))
-                display.paste(eye.transpose(Image.Transpose.ROTATE_180), (w * k, 0))
-            display.save(folder / ("operator-" + name))
         num, phase = m["phase"].split(" ", 1)
         action = {"Aim R": "进针", "Aim return": "回交"}[phase]
         pairs.append(
@@ -92,10 +82,10 @@ dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:550}
 <main><section><video preload="auto" controls playsinline src="./demo.mp4"></video>
 <nav>仿真播放速度 <button data-speed=".25">1×</button><button data-speed=".5">2×</button><button data-speed="1" class="current">4×</button>
 <button id="back">上一帧</button><button id="next">下一帧</button></nav>
-<p>点击动作可跳转。视频内的 4× 为原始导出倍率，末帧保留两秒。主画面是操作者看到的内窥镜左眼，右上为同一时刻的垫面近景。右侧 UR5e 穿针，左侧 UR5 接针引线，再将针交回右侧。</p>
-<p>红色标记为针尖，紫色标记为针尾。四个标记条分别显示两手的双钳叶虚拟载荷。针尖到目标取每针首次与末次对准的仿真几何距离。穿越点以规划圆弧与垫面的交点为参照，针尾以针尖实际穿越位置为参照。</p>
+<p>点击动作可跳转。视频内的 4× 为原始导出倍率，末帧保留两秒。左右眼按传感器原始方向并排显示。每只眼中，画面左侧为右手控制的 UR5e，负责进针。画面右侧为左手控制的 UR5，负责接针引线、交回。</p>
+<p>红色标记为针尖，紫色标记为针尾。每臂显示两片钳叶的虚拟载荷。针尖到目标取每针首次与末次对准的仿真几何距离。穿越点以规划圆弧与垫面的交点为参照，针尾以针尖实际穿越位置为参照。</p>
 <details><summary>查看视觉伺服实际使用的双目图像</summary>
-<p>左眼在左，右眼在右。两眼各绕光轴旋转 180° 显示，操作者左手控制 UR5，右手控制 UR5e。点击图片打开未经旋转的传感器原图，原图左右与操作画面相反。</p>
+<p>按曝光时刻排列，左眼在左、右眼在右。残差为估计针位姿相对目标的最大标记点距离。点击图片可查看原图。</p>
 <select aria-label="双目曝光时刻">"""
         + "".join(pairs)
         + """</select>
@@ -107,7 +97,7 @@ dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:550}
 <script>
 const v=document.querySelector("video"), actions=[...document.querySelectorAll("[data-t]")];
 const exposure=document.querySelector("select"), original=document.getElementById("raw");
-exposure.onchange=()=>{original.href=exposure.value;original.firstChild.src=exposure.value.replace("./","./operator-")};
+exposure.onchange=()=>{original.href=original.firstChild.src=exposure.value};
 exposure.onchange();
 for(const b of actions)b.onclick=()=>{v.currentTime=Number(b.dataset.t);v.play()};
 for(const b of document.querySelectorAll("[data-speed]"))b.onclick=()=>{

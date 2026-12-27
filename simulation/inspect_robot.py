@@ -18,7 +18,6 @@ from .views import (
     options,
     side_by_side,
     viewport,
-    operator_scope,
 )
 
 
@@ -78,7 +77,9 @@ def run(control=None, backend=Backend):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
     p.add_argument(
-        "--native-scope", action="store_true", help="Diagnostic native sensor roll"
+        "--native-scope",
+        action="store_true",
+        help="Native sensor orientation is always enabled",
     )
     p.add_argument("--seconds", type=float, default=0)
     p.add_argument("--view", choices=VIEWS, default="close" if control else "bench")
@@ -362,8 +363,6 @@ def run(control=None, backend=Backend):
                 optics(m, cams[view], scene)
                 if pair_view:
                     side_by_side(b, scene)
-                if fixed and not args.native_scope:
-                    operator_scope(scene)
                 draw_time = b.d.time
                 draw_q = b.observe()
                 if task == "s7":
@@ -402,15 +401,6 @@ def run(control=None, backend=Backend):
                         )
                         scene.ngeom += 1
             mj.mjr_render(rect, scene, context)
-            if hud and fixed and args.native_scope:
-                mj.mjr_overlay(
-                    0,
-                    mj.mjtGridPos.mjGRID_TOPRIGHT,
-                    full,
-                    "NATIVE / reversed x",
-                    "",
-                    context,
-                )
             if hud or msg:
                 val = (
                     draw_q[min(1, hand), axis] if axis < 11 else disks[hand, axis - 11]
@@ -436,7 +426,7 @@ def run(control=None, backend=Backend):
                 if ctrl and ctrl.preparing:
                     state = "Bimanual"
                 if counts is not None and task != "s7":
-                    hint = f"Visible tips    Left UR5 {counts[0]}/2    Right UR5e {counts[1]}/2"
+                    hint = f"Visible tips    UR5 {counts[0]}/2    UR5e {counts[1]}/2"
                     if hasattr(ctrl, "hint"):
                         hint += (
                             "    "
@@ -451,12 +441,12 @@ def run(control=None, backend=Backend):
                     )
                 if task == "s7":
                     mask = int(held[0]) + 2 * int(held[1])
-                    state = ["Released", "L holds", "R holds", "Both hold"][mask]
+                    state = ["Released", "UR5 holds", "UR5e holds", "Both hold"][mask]
                     mj.mjr_overlay(
                         0,
                         mj.mjtGridPos.mjGRID_TOPLEFT,
                         full,
-                        "S7   Left UR5 receives and draws   |   Right UR5e drives and takes back"
+                        "S7   UR5e (R hand) drives    |    UR5 (L hand) draws and returns"
                         "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo",
                         "",
                         context,
@@ -467,9 +457,9 @@ def run(control=None, backend=Backend):
                     else f"{name} {val:.4f} " + ("m" if axis == 6 else "rad")
                 )
                 label = {
-                    VIEWS["left"]: "Left eye   ",
-                    VIEWS["right"]: "Right eye   ",
-                    VIEWS["stereo"]: "Stereo   ",
+                    VIEWS["left"]: "Native L   ",
+                    VIEWS["right"]: "Native R   ",
+                    VIEWS["stereo"]: "Native L | R   ",
                 }.get(view, "")
                 line = (
                     f"{label}{state}   {status}   x{speed}   provisional   "
@@ -484,7 +474,7 @@ def run(control=None, backend=Backend):
                     elif pause:
                         line += "\nSpace resume   |   Enter auto   |   R reset"
                 if view in (0, 4) and not msg and not opt.frame:
-                    line += "    0 Mount   9 Stereo   F11/F12 L/R"
+                    line += "    0 Mount   9 Native L | R   F11/F12 L/R"
                 if ctrl and opt.frame:
                     info = ctrl.c.diag
                     gap, pair = info.get("distance", (0.0, "idle"))

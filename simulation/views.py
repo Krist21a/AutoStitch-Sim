@@ -51,21 +51,6 @@ def side_by_side(b, scene):
     scene.stereo = mj.mjtStereo.mjSTEREO_SIDEBYSIDE
 
 
-def operator_scope(scene):
-    """Display-only half-turn around each optical axis, preserving chirality.
-
-    Apply exactly once after mjv_updateScene and optional side_by_side.
-    Do not call from RGB capture or move the physical eyes.
-    """
-    for eye in scene.camera:
-        eye.up[:] *= -1
-
-
-def operator_pixels(uv, wh):
-    """Native pixel centres to the roll-corrected operator display."""
-    return np.asarray(wh) - 1 - np.asarray(uv)
-
-
 def camera(b, i):
     c = mj.MjvCamera()
     mj.mjv_defaultCamera(c)
