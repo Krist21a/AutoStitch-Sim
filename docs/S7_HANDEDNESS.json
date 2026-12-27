@@ -1,0 +1,245 @@
+{
+  "passed": true,
+  "display_roll_deg": 180,
+  "frames": 27910,
+  "bindings": [
+    "operator left / UR5",
+    "operator right / UR5e"
+  ],
+  "right_drive_checks": 12,
+  "left_draw_checks": 12,
+  "min_horizontal_separation_px_by_eye": [
+    [
+      183.9322126851457,
+      168.14803348094097
+    ],
+    [
+      185.27469950776037,
+      178.8368286084193
+    ]
+  ],
+  "segmentation": [
+    {
+      "step": 249,
+      "phase": "1 Drive R",
+      "eye": "left",
+      "visible_centroid_x": [
+        117.07575552609508,
+        756.1986133204233
+      ]
+    },
+    {
+      "step": 249,
+      "phase": "1 Drive R",
+      "eye": "right",
+      "visible_centroid_x": [
+        139.70557221130983,
+        778.1343331428492
+      ]
+    },
+    {
+      "step": 2151,
+      "phase": "1 Receive L",
+      "eye": "left",
+      "visible_centroid_x": [
+        207.0529827061338,
+        850.8367018422465
+      ]
+    },
+    {
+      "step": 2151,
+      "phase": "1 Receive L",
+      "eye": "right",
+      "visible_centroid_x": [
+        256.38815003458467,
+        867.3246083402046
+      ]
+    },
+    {
+      "step": 3227,
+      "phase": "1 Draw L",
+      "eye": "left",
+      "visible_centroid_x": [
+        206.44570455098565,
+        921.4924528750387
+      ]
+    },
+    {
+      "step": 3227,
+      "phase": "1 Draw L",
+      "eye": "right",
+      "visible_centroid_x": [
+        255.72688202512515,
+        946.0763192067052
+      ]
+    },
+    {
+      "step": 6708,
+      "phase": "1 Return R",
+      "eye": "left",
+      "visible_centroid_x": [
+        187.14622550973704,
+        850.1917632650736
+      ]
+    },
+    {
+      "step": 6708,
+      "phase": "1 Return R",
+      "eye": "right",
+      "visible_centroid_x": [
+        221.81988341554032,
+        869.0266325482736
+      ]
+    },
+    {
+      "step": 9506,
+      "phase": "2 Drive R",
+      "eye": "left",
+      "visible_centroid_x": [
+        118.11256524506683,
+        705.7256100324358
+      ]
+    },
+    {
+      "step": 9506,
+      "phase": "2 Drive R",
+      "eye": "right",
+      "visible_centroid_x": [
+        153.9511960289272,
+        759.5439739413681
+      ]
+    },
+    {
+      "step": 11411,
+      "phase": "2 Receive L",
+      "eye": "left",
+      "visible_centroid_x": [
+        246.20260614493625,
+        855.2807735598076
+      ]
+    },
+    {
+      "step": 11411,
+      "phase": "2 Receive L",
+      "eye": "right",
+      "visible_centroid_x": [
+        308.25503577539274,
+        872.8382276462227
+      ]
+    },
+    {
+      "step": 12456,
+      "phase": "2 Draw L",
+      "eye": "left",
+      "visible_centroid_x": [
+        245.38614588235293,
+        930.8418436293437
+      ]
+    },
+    {
+      "step": 12456,
+      "phase": "2 Draw L",
+      "eye": "right",
+      "visible_centroid_x": [
+        307.49638971604287,
+        957.4795482295482
+      ]
+    },
+    {
+      "step": 16316,
+      "phase": "2 Return R",
+      "eye": "left",
+      "visible_centroid_x": [
+        216.87597475498376,
+        855.177498291945
+      ]
+    },
+    {
+      "step": 16316,
+      "phase": "2 Return R",
+      "eye": "right",
+      "visible_centroid_x": [
+        278.09563710345867,
+        874.9034198172311
+      ]
+    },
+    {
+      "step": 19151,
+      "phase": "3 Drive R",
+      "eye": "left",
+      "visible_centroid_x": [
+        128.08000228577959,
+        587.8338592323113
+      ]
+    },
+    {
+      "step": 19151,
+      "phase": "3 Drive R",
+      "eye": "right",
+      "visible_centroid_x": [
+        180.78665240876313,
+        684.1198924870132
+      ]
+    },
+    {
+      "step": 21056,
+      "phase": "3 Receive L",
+      "eye": "left",
+      "visible_centroid_x": [
+        289.16531204296433,
+        839.5973653340097
+      ]
+    },
+    {
+      "step": 21056,
+      "phase": "3 Receive L",
+      "eye": "right",
+      "visible_centroid_x": [
+        349.0050139550967,
+        873.3845711397347
+      ]
+    },
+    {
+      "step": 22107,
+      "phase": "3 Draw L",
+      "eye": "left",
+      "visible_centroid_x": [
+        288.5891115275575,
+        936.1294424917008
+      ]
+    },
+    {
+      "step": 22107,
+      "phase": "3 Draw L",
+      "eye": "right",
+      "visible_centroid_x": [
+        348.5416955188446,
+        967.3326433514583
+      ]
+    },
+    {
+      "step": 25665,
+      "phase": "3 Return R",
+      "eye": "left",
+      "visible_centroid_x": [
+        246.7207269801799,
+        853.6342201885138
+      ]
+    },
+    {
+      "step": 25665,
+      "phase": "3 Return R",
+      "eye": "right",
+      "visible_centroid_x": [
+        315.0062691189244,
+        879.1490125673249
+      ]
+    }
+  ],
+  "source_run": "runs/s7dev/v9",
+  "sha256": {
+    "steps.jsonl": "58f5822894ca9879356dbc40084bc8d0de29dce80ebf19a409fda1a44fd8c558",
+    "demo.mp4": "a7838ec7ae373aff4a5c21f2c023258c35035649131d06b1edd8c20252703b1a",
+    "review.html": "3d76ca524ef280ab392979bf67b8d61b26b9aa23e8aaf78220504a0a1cb976ec"
+  }
+}

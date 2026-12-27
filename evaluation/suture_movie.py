@@ -11,7 +11,16 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from simulation.suture import PadBench
-from simulation.views import VIEWS, camera, optics, options
+from simulation.views import (
+    VIEWS,
+    camera,
+    optics,
+    options,
+    operator_scope,
+    operator_pixels,
+)
+from simulation.sources import asset, CAM
+from evaluation.scope import project
 
 LABELS = {
     "Index R": "右手移至下一针",
@@ -49,7 +58,7 @@ def font(size, bold):
     return ImageFont.truetype(path, size, index=2 if path.endswith(".ttc") else 0)
 
 
-def panel(main, scope, row):
+def panel(main, scope, row, wrists):
     """Chinese labels, simulation clock and sampled loads, no extrapolation."""
     page = Image.new("RGB", (1600, 900), "#101e2a")
     d = ImageDraw.Draw(page)
@@ -65,29 +74,46 @@ def panel(main, scope, row):
     text(596, 44, f"第 {num} / 3 针", 26, MINT, True)
     text(781, 44, label, 26, WHITE, True)
     text(1576, 44, "MuJoCo   /   离线仿真回放   ·   4×", 22, GRAY, False, "rm")
-    page.paste(main, (24, 86))
-    d.rectangle((1128, 86, 1575, 805), fill="#1b3040")
-    text(1148, 116, "内窥镜   /   左眼", 22, WHITE, True)
-    text(1558, 116, "同一仿真时刻", 18, GRAY, False, "rm")
-    page.paste(scope.resize((448, 398), Image.Resampling.LANCZOS), (1128, 147))
+    page.paste(scope.resize((810, 720), Image.Resampling.LANCZOS), (24, 86))
+    for k, (px, py) in enumerate(wrists):
+        x, y = 24 + 0.75 * px, 86 + 0.75 * py
+        if 33 < x < 826 and 97 < y < 798:
+            color = ("#8bd8ff", "#8af0cf")[k]
+            cx = max(86, min(771, x + (-93 if not k else 93)))
+            cy = max(111, min(776, y - 55))
+            d.line((x, y, cx, cy), fill="#163240", width=3)
+            d.ellipse(
+                (x - 4, y - 4, x + 4, y + 4), fill=color, outline="#153141", width=2
+            )
+            d.rounded_rectangle((cx - 57, cy - 18, cx + 57, cy + 18), 8, fill="#132735")
+            text(cx, cy, "左  UR5" if not k else "右  UR5e", 19, color, True, "mm")
+    d.rectangle((852, 86, 1575, 805), fill="#1b3040")
+    text(879, 112, "垫面近景", 22, WHITE, True)
+    text(1550, 112, "同一仿真时刻", 19, GRAY, False, "rm")
+    page.paste(
+        main.crop((0, 54, 1080, 666)).resize((724, 410), Image.Resampling.LANCZOS),
+        (852, 138),
+    )
     force = np.array(row["load_n"]).reshape(2, 2)
-    for k, (x, name) in enumerate(((1148, "左手  UR5"), (1360, "右手  UR5e"))):
+    for k, (x, name) in enumerate(
+        ((881, "操作者左手  /  UR5"), (1234, "操作者右手  /  UR5e"))
+    ):
         held = force[k].min() > 0.005
         text(x, 579, name, 21, GRAY)
         text(x, 618, "夹持" if held else "未夹持", 27, MINT if held else WHITE, True)
         for a, value in enumerate(force[k]):
-            left = x + a * 91
-            d.line((left, 650, left + 81, 650), fill="#385061", width=5)
+            left = x + a * 148
+            d.line((left, 650, left + 135, 650), fill="#385061", width=5)
             if value > 0:
                 d.line(
-                    (left, 650, left + 81 * min(1, value / 0.5), 650),
+                    (left, 650, left + 135 * min(1, value / 0.5), 650),
                     fill=MINT,
                     width=5,
                 )
-    text(1148, 687, "双叶虚拟载荷    每条满格 0.5 N", 18, GRAY)
-    d.line((1148, 710, 1555, 710), fill="#385061", width=1)
+    text(881, 687, "双叶虚拟载荷    每条满格 0.5 N", 18, GRAY)
+    d.line((881, 710, 1555, 710), fill="#385061", width=1)
     v = row["visual"]
-    text(1148, 740, "最近双目观测", 19, GRAY)
+    text(881, 740, "最近双目观测", 19, GRAY)
     if v:
         text(
             1556,
@@ -98,12 +124,12 @@ def panel(main, scope, row):
             False,
             "rm",
         )
-        text(1148, 778, "观测时最大位置残差", 19, GRAY)
+        text(881, 778, "观测时最大位置残差", 19, GRAY)
         text(1556, 778, f"{v['residual_mm']:.3f} mm", 23, MINT, True, "rm")
     else:
         text(1556, 740, "等待曝光", 19, WHITE, False, "rm")
     text(24, 848, f"仿真时间   {row['sim_s']:06.2f} s", 23, WHITE)
-    text(335, 848, "操作者视角", 22, GRAY)
+    text(308, 848, "内窥镜 · 左眼", 22, GRAY)
     for x, color, caption in (
         (519, "#ff2854", "针尖"),
         (650, "#f65ee0", "针尾"),
@@ -132,6 +158,7 @@ def render(folder, preview=False):
     cam = camera(b, VIEWS["close"])
     cam.distance = 0.081
     eye = camera(b, VIEWS["left"])
+    sensor = np.loadtxt(asset(CAM), delimiter=",")[0]
     opt = options()
     movie = folder / "demo.mp4"
     writer = None
@@ -200,8 +227,15 @@ def render(folder, preview=False):
                 main = Image.fromarray(view.render()[120:840])
                 view.update_scene(b.d, camera=eye, scene_option=opt)
                 optics(b.m, eye, view.scene)
+                operator_scope(view.scene)
+                wrists = operator_pixels(
+                    project(
+                        sensor, np.array([b.d.body(side + "9").xpos for side in "LR"])
+                    ),
+                    sensor[:2],
+                )
                 scope = Image.fromarray(view.render())
-                page = panel(main, scope, row)
+                page = panel(main, scope, row, wrists)
                 if preview or row["phase"] == "Done" or i == 2400:
                     page.save(folder / f"review-{i}.png")
                 if writer:

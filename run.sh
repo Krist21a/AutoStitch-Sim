@@ -14,7 +14,7 @@ case "$mode" in
   s4) exec .venv/bin/python -m teleoperation.vision --config configs/bench.yaml --view stereo "$@" ;;
   s5) exec .venv/bin/python -m teleoperation.mechanics --config configs/bench.yaml --view stereo "$@" ;;
   s6) exec .venv/bin/python -m teleoperation.stitch --config configs/bench.yaml --view stereo "$@" ;;
-  s7) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view close "$@" ;;
+  s7) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view left "$@" ;;
   demo)
     film="${1:-runs/s7/demo.mp4}"
     if [[ ! -f "$film" ]]; then

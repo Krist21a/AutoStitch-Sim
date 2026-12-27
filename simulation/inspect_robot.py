@@ -11,7 +11,15 @@ from PIL import Image
 from .backend import Backend
 from .sources import ROOT
 from .visibility import JawVisibility
-from .views import VIEWS, camera, optics, options, side_by_side, viewport
+from .views import (
+    VIEWS,
+    camera,
+    optics,
+    options,
+    side_by_side,
+    viewport,
+    operator_scope,
+)
 
 
 def install_camera_controls(window, model, current_camera):
@@ -69,6 +77,9 @@ def sensor_images(b, cams, scene, context):
 def run(control=None, backend=Backend):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
+    p.add_argument(
+        "--native-scope", action="store_true", help="Diagnostic native sensor roll"
+    )
     p.add_argument("--seconds", type=float, default=0)
     p.add_argument("--view", choices=VIEWS, default="close" if control else "bench")
     p.add_argument("--size", type=int, default=1440)
@@ -351,8 +362,12 @@ def run(control=None, backend=Backend):
                 optics(m, cams[view], scene)
                 if pair_view:
                     side_by_side(b, scene)
+                if fixed and not args.native_scope:
+                    operator_scope(scene)
                 draw_time = b.d.time
                 draw_q = b.observe()
+                if task == "s7":
+                    held = b.contacts.copy()
                 counts = jaws.counts(b) if jaws and fixed and hud else None
                 disks = b.d.qpos[b.disks].copy()
                 if ctrl and opt.frame and hasattr(ctrl, "targets"):
@@ -387,6 +402,15 @@ def run(control=None, backend=Backend):
                         )
                         scene.ngeom += 1
             mj.mjr_render(rect, scene, context)
+            if hud and fixed and args.native_scope:
+                mj.mjr_overlay(
+                    0,
+                    mj.mjtGridPos.mjGRID_TOPRIGHT,
+                    full,
+                    "NATIVE / reversed x",
+                    "",
+                    context,
+                )
             if hud or msg:
                 val = (
                     draw_q[min(1, hand), axis] if axis < 11 else disks[hand, axis - 11]
@@ -411,8 +435,8 @@ def run(control=None, backend=Backend):
                 state = ["Left UR5", "Right UR5e", "Both"][hand]
                 if ctrl and ctrl.preparing:
                     state = "Bimanual"
-                if counts is not None:
-                    hint = f"Tips visible in both eyes    UR5 {counts[0]}/2    UR5e {counts[1]}/2"
+                if counts is not None and task != "s7":
+                    hint = f"Visible tips    Left UR5 {counts[0]}/2    Right UR5e {counts[1]}/2"
                     if hasattr(ctrl, "hint"):
                         hint += (
                             "    "
@@ -425,12 +449,14 @@ def run(control=None, backend=Backend):
                     mj.mjr_overlay(
                         0, mj.mjtGridPos.mjGRID_TOPLEFT, full, hint, "", context
                     )
-                if task == "s7" and counts is None:
+                if task == "s7":
+                    mask = int(held[0]) + 2 * int(held[1])
+                    state = ["Released", "L holds", "R holds", "Both hold"][mask]
                     mj.mjr_overlay(
                         0,
                         mj.mjtGridPos.mjGRID_TOPLEFT,
                         full,
-                        "S7   Right UR5e drives   |   Left UR5 draws and returns"
+                        "S7   Left UR5 receives and draws   |   Right UR5e drives and takes back"
                         "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo",
                         "",
                         context,
@@ -441,9 +467,9 @@ def run(control=None, backend=Backend):
                     else f"{name} {val:.4f} " + ("m" if axis == 6 else "rad")
                 )
                 label = {
-                    VIEWS["left"]: "Scope L   ",
-                    VIEWS["right"]: "Scope R   ",
-                    VIEWS["stereo"]: "Scope L | R   ",
+                    VIEWS["left"]: "Left eye   ",
+                    VIEWS["right"]: "Right eye   ",
+                    VIEWS["stereo"]: "Stereo   ",
                 }.get(view, "")
                 line = (
                     f"{label}{state}   {status}   x{speed}   provisional   "
