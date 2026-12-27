@@ -6,6 +6,7 @@ from scipy.optimize import least_squares
 from kinematics.chain import exp, log
 from perception.stereo import TrackingLost
 from simulation.inspect_robot import run
+from simulation.mounts import INSTALLED
 from simulation.pad_plan import (
     END,
     EXCHANGE,
@@ -36,6 +37,8 @@ class RunningSuture(VisualTransfer):
         # Keep the shared model limits and collision checks unchanged.
         self.c.limit = self.c.limit.copy()
         self.c.limit[6::11, 1] = np.minimum(self.c.limit[6::11, 1], 0.154)
+        if self.b.entry == 0:
+            self.c.limit[6::11, 0] = np.maximum(self.c.limit[6::11, 0], 0.005)
 
     def make_plan(self):
         self.vision.fit_disk = True
@@ -47,18 +50,27 @@ class RunningSuture(VisualTransfer):
         self.tracking = None
         self.corrections = 0
         self.elapsed = 0
-        self.status = "Ready  |  Right preloaded  |  0/3"
+        sites = self.b.sites
+        entry = self.b.entry
+        d = self.driver = self.b.driver
+        r = self.receiver = 1 - d
+        D = self.drive_side = "LR"[d]
+        R = self.draw_side = "LR"[r]
+        self.hint = f"F run | {D} drive > {R} draw > {D} return"
+        self.status = f"Ready  |  {D} preloaded  |  0/3"
         self.params = dict(path_error_m=0.0005, path_error_rad=0.025)
         plans = []
         p = self.start.copy()
         hold = self.b.experiment["hold_grip_rad"]
-        grips = np.array([OPEN, hold])
+        grips = np.full(2, OPEN)
+        grips[d] = hold
 
         def add(name, state):
             self.actions.append(name)
             plans.append(Goal(f"{i + 1} {name}", p.copy(), grips.copy(), state))
 
         def arc(name, k, o, angle):
+            angle = angle if entry else -angle
             self.arcs[len(plans)] = (k, o, p[k].copy(), angle)
             U = exp([0, angle, 0])
             p[k, :3, :3] = U @ p[k, :3, :3]
@@ -66,52 +78,51 @@ class RunningSuture(VisualTransfer):
             add(name, "LR"[k])
 
         def shot(name, k, o, theta):
-            self.shots[len(plans)] = k, needle_at(o, theta)
+            self.shots[len(plans)] = k, needle_at(o, theta, entry)
             add(name, "LR"[k])
 
         def take(k, center):
             other = 1 - k
             who = "LR"[k]
             before = "LR"[other]
-            t = grasp(k, center, EXCHANGE)
+            t = grasp(sites[k], center, EXCHANGE, entry)
             p[k] = shifted(t, -0.007 * t[:3, 2])
             add("Align " + who, before)
             p[k] = t
             add("Approach " + who, before)
             grips[k] = hold
             self.close[len(plans)] = k
-            add("Receive L" if k == 0 else "Return R", "LR")
+            add(("Return " if k == d else "Receive ") + who, "LR")
             grips[other] = OPEN
             add("Release " + before, who)
             t = p[other]
-            # Backing out along the tilted right jaw would lower its wrist
+            # Backing out along the tilted driver jaw would lower its wrist
             # toward the pad. Withdraw parallel to the pad after opening.
             retreat = -0.008 * t[:3, 2]
-            if other == 1:
+            if other == d:
                 retreat[2] = 0.0
             p[other] = shifted(t, retreat)
             add("Withdraw " + before, who)
-            p[other] = park(other, o)
+            p[other] = park(sites[other], o, entry)
             add("Clear " + before, who)
 
         for i, o in enumerate(self.b.rows):
             high = o + [0, 0, LIFT]
             if i:
-                p[0] = park(0, o)
-                p[1] = grasp(1, o + [0, 0, 0.002], START)
-                add("Index R", "R")
-            shot("Aim R", 1, o, START)
-            # The final approach comes from the measured aim, including on reset.
-            p[1] = grasp(1, o, START)
-            arc("Drive R", 1, o, EXCHANGE - START)
-            take(0, o)
-            arc("Draw L", 0, o, END - EXCHANGE)
-            p[0] = shifted(p[0], [0, 0, LIFT])
-            add("Lift L", "L")
-            arc("Reorient L", 0, high, EXCHANGE - END)
-            shot("Aim return", 0, high, EXCHANGE)
-            take(1, high)
-            arc("Reset R", 1, high, START - EXCHANGE)
+                p[r] = park(sites[r], o, entry)
+                p[d] = grasp(entry, o + [0, 0, 0.002], START, entry)
+                add("Index " + D, D)
+            shot("Aim " + D, d, o, START)
+            p[d] = grasp(entry, o, START, entry)
+            arc("Drive " + D, d, o, EXCHANGE - START)
+            take(r, o)
+            arc("Draw " + R, r, o, END - EXCHANGE)
+            p[r] = shifted(p[r], [0, 0, LIFT])
+            add("Lift " + R, R)
+            arc("Reorient " + R, r, high, EXCHANGE - END)
+            shot("Aim return", r, high, EXCHANGE)
+            take(d, high)
+            arc("Reset " + D, d, high, START - EXCHANGE)
         return plans
 
     def check_goal(self, goal):
@@ -121,15 +132,22 @@ class RunningSuture(VisualTransfer):
         if self.index in self.shots:
             self.pending = True
         else:
-            if self.actions[self.index] in ("Drive R", "Draw L"):
+            if self.actions[self.index] in (
+                "Drive " + self.drive_side,
+                "Draw " + self.draw_side,
+            ):
                 # Independent simulator interlock can veto progress, never
                 # generate a pose, a grasp or a correction.
                 pad = self.b.pad
-                crosses = pad.tip if self.actions[self.index] == "Drive R" else pad.tail
+                crosses = (
+                    pad.tip
+                    if self.actions[self.index] == "Drive " + self.drive_side
+                    else pad.tail
+                )
                 if len(crosses) != 4 * (self.completed + 1):
                     self.fault = "Incomplete pad traversal"
                     return
-            if self.actions[self.index] == "Reset R":
+            if self.actions[self.index] == "Reset " + self.drive_side:
                 self.completed += 1
             self.next_phase()
 
@@ -162,8 +180,8 @@ class RunningSuture(VisualTransfer):
             self.fault = f"Optical stop - {exc}"
             return
         fk = self.c.chains[k].state(self.b.observe()[k])[0]
-        angle = START if k else EXCHANGE
-        nominal = grasp(k, goal[:3, 3], angle)
+        angle = START if k == self.driver else EXCHANGE
+        nominal = grasp(self.b.sites[k], goal[:3, 3], angle, self.b.entry)
         predicted = fk @ np.linalg.inv(nominal) @ goal
         ids = obs.used
 
@@ -215,13 +233,18 @@ class RunningSuture(VisualTransfer):
             worst < 0.00030
             and tilt < 0.02
             and not (
-                k == 0
+                k == self.receiver
                 and count == 0
-                and min(self.b.needle.load[:2]) < 0.060
+                and (
+                    self.b.mounting == INSTALLED
+                    and self.b.entry
+                    or min(self.b.needle.load.reshape(2, 2)[k])
+                    < (0.060 if self.b.entry else 0.11)
+                )
                 and worst > 0.00012
             )
         ):
-            # With low donor preload use another visual correction before
+            # With low preload or a steep return, refine the estimate before
             # bringing the opposite jaw in, even inside the normal aim gate.
             self.retarget(k, nominal, fk)
             self.next_phase()
@@ -237,21 +260,22 @@ class RunningSuture(VisualTransfer):
     def guided_command(self, poses, q, speed):
         if self.fault or self.index >= len(self.plan):
             return np.zeros((2, 7)), True
-        if self.actions[self.index] == "Align R":
+        if self.actions[self.index] == "Align " + self.drive_side:
+            donor = self.receiver
             # Restore donor preload lost during a long draw before the
             # returning jaw can touch. Maintain this aperture up to release.
             goal = self.plan[self.index]
-            force = self.b.needle.load[:2]
+            force = self.b.needle.load.reshape(2, 2)[donor]
             if (
-                min(force) < 0.060
+                min(force) < (0.060 if self.b.entry else 0.09)
                 and max(force) < 0.20
-                and abs(q[0, 10] - goal.grip[0]) < 0.0002
+                and abs(q[donor, 10] - goal.grip[donor]) < 0.0002
             ):
-                value = max(0.098, goal.grip[0] - 0.00025)
+                value = max(0.098, goal.grip[donor] - 0.00025)
                 for g in self.plan[self.index :]:
-                    if g.grip[0] == OPEN:
+                    if g.grip[donor] == OPEN:
                         break
-                    g.grip[0] = value
+                    g.grip[donor] = value
         if self.index in self.close:
             k = self.close[self.index]
             a, b = self.b.needle.load[2 * k : 2 * k + 2]
@@ -335,6 +359,7 @@ class RunningSuture(VisualTransfer):
             super().telemetry(),
             completed=self.completed,
             material=self.b.pad.metrics(),
+            thread=self.b.thread.metrics() if self.b.thread is not None else None,
             arc=self.tracking,
         )
 

@@ -10,7 +10,6 @@ from PIL import Image
 
 from .backend import Backend
 from .sources import ROOT
-from .visibility import JawVisibility
 from .views import (
     VIEWS,
     camera,
@@ -19,6 +18,7 @@ from .views import (
     side_by_side,
     viewport,
 )
+from .visibility import JawVisibility
 
 
 def install_camera_controls(window, model, current_camera):
@@ -76,6 +76,10 @@ def sensor_images(b, cams, scene, context):
 def run(control=None, backend=Backend):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
+    if getattr(control, "stage", None) == "s7":
+        p.add_argument(
+            "--auto", action="store_true", help="Start S7 without waiting for Enter"
+        )
     p.add_argument(
         "--native-scope",
         action="store_true",
@@ -115,6 +119,8 @@ def run(control=None, backend=Backend):
     hud = True
     task = getattr(ctrl, "stage", None)
     automatic = False
+    request_auto = getattr(args, "auto", False)
+    cinch = None
     speed = 2 if task else 1
     msg = ""
 
@@ -132,7 +138,17 @@ def run(control=None, backend=Backend):
             return
         if action != glfw.PRESS:
             return
-        nonlocal automatic
+        nonlocal automatic, cinch
+        if task == "s7" and k == glfw.KEY_K and ctrl.phase == "Done" and not ctrl.fault:
+            from .closure import validate_holes
+
+            try:
+                cinch = validate_holes(b.pad.tail, b.entry)
+            except ValueError as exc:
+                msg = str(exc)
+                return
+            glfw.set_window_should_close(win, True)
+            return
         if task and k == glfw.KEY_ENTER and not pause:
             if automatic:
                 stop()
@@ -199,7 +215,12 @@ def run(control=None, backend=Backend):
 
     install_camera_controls(w, m, lambda: cams[view])
     glfw.set_key_callback(w, key)
-    glfw.set_window_focus_callback(w, stop)
+
+    def on_focus(window, focused):
+        if not focused:
+            stop()
+
+    glfw.set_window_focus_callback(w, on_focus)
     directory = ROOT / "runs" / (task or ("s2" if ctrl else "s1")) / str(time.time_ns())
     directory.mkdir(parents=True)
     print(directory, flush=True)
@@ -422,7 +443,7 @@ def run(control=None, backend=Backend):
                     "Disk3",
                     "Disk4",
                 ][axis]
-                state = ["Left UR5", "Right UR5e", "Both"][hand]
+                state = ["L hand UR5", "R hand UR5e", "Both"][hand]
                 if ctrl and ctrl.preparing:
                     state = "Bimanual"
                 if counts is not None and task != "s7":
@@ -442,12 +463,22 @@ def run(control=None, backend=Backend):
                 if task == "s7":
                     mask = int(held[0]) + 2 * int(held[1])
                     state = ["Released", "UR5 holds", "UR5e holds", "Both hold"][mask]
+                    names = ("UR5 (L hand)", "UR5e (R hand)")
+                    meter = ""
+                    if b.thread is not None:
+                        with mutex:
+                            meter = f"\nTail tension {1000 * b.pad.tension:.3f} mN    Reserve {1000 * b.thread.available:.1f} mm"
                     mj.mjr_overlay(
                         0,
                         mj.mjtGridPos.mjGRID_TOPLEFT,
                         full,
-                        "S7   UR5e (R hand) drives    |    UR5 (L hand) draws and returns"
-                        "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo",
+                        f"S7   {names[b.driver]} drives    |    {names[1 - b.driver]} draws and returns"
+                        + (
+                            "\nK  unload needle and start S8 feeder test    R reset"
+                            if ctrl.phase == "Done"
+                            else "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo"
+                        )
+                        + meter,
                         "",
                         context,
                     )
@@ -498,6 +529,12 @@ def run(control=None, backend=Backend):
                 Image.fromarray(rgb[::-1]).save(directory / "window.png")
             glfw.swap_buffers(w)
             frames += 1
+            if request_auto and glfw.get_window_attrib(w, glfw.FOCUSED):
+                with mutex:
+                    request_auto = False
+                    if not keys and not pause and not ctrl.fault:
+                        automatic = True
+                        tick = time.monotonic()
             frame_times.append(
                 (time.monotonic() - start, draw_time, view, int(opt.frame))
             )
@@ -520,6 +557,11 @@ def run(control=None, backend=Backend):
         context.free()
         glfw.destroy_window(w)
         glfw.terminate()
+    if cinch is not None:
+        from teleoperation.tie import resume
+
+        np.save(directory / "channels.npy", cinch)
+        resume(cinch)
 
 
 if __name__ == "__main__":

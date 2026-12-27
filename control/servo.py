@@ -3,7 +3,7 @@ import osqp
 from scipy import sparse
 
 from kinematics.chain import Chain, damp, error
-from simulation.backend import baseline, mj, raw
+from simulation.backend import mj, raw
 
 from .guards import collision_kind, goal_guard
 
@@ -13,7 +13,7 @@ class Servo:
         if any(x["tool_id"] != 420006 for x in b.specs.values()):
             raise ValueError("S2 requires the verified 420006 TCP")
         self.b = b
-        self.chains = [Chain(a) for a in baseline()["arms"].values()]
+        self.chains = [Chain(a) for a in b.arm_specs.values()]
         self.dt = b.cfg["control_dt"]
         self.acc = np.tile(b.cfg["acceleration"], 2)
         self.limit = b.limits.reshape(22, 3)

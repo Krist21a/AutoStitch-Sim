@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 from .backend import Backend
+from .mounts import INSTALLED
 from .scene_geometry import EYES
 
 VIEWS = {"bench": 0, "close": 4, "left": 9, "right": 10, "scope": 11, "stereo": 12}
@@ -64,6 +65,10 @@ def camera(b, i):
         # Operator-side witness view. It does not enter the stereo estimator.
         c.lookat[:] = b.rows.mean(axis=0) + [0, 0, 0.003]
         c.distance, c.azimuth, c.elevation = 0.064, 88, -42
+        return c
+    if i == 0 and b.mounting == INSTALLED:
+        c.lookat[:] = [0, -0.22, 0.60]
+        c.distance, c.azimuth, c.elevation = 1.66, 90, -12
         return c
     if i == 11:
         c.lookat[:] = [0, -0.245, 0.877]

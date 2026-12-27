@@ -6,9 +6,10 @@ from itertools import groupby
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial.transform import Rotation
 from PIL import Image
+from scipy.spatial.transform import Rotation
 
+from evaluation.suture_setup import Setup
 from perception.stereo import Stereo
 from simulation.backend import raw
 from simulation.needle import geometry
@@ -25,12 +26,12 @@ def crossings(p):
     return steps + 1, xyz
 
 
-def nominal(o):
+def nominal(o, entry=1):
     # Sample the nominal needle circle independently of the controller.
     theta = np.linspace(0, np.pi, 4097)
     radius = np.linalg.norm(geometry()[2][0])
     path = o + radius * np.column_stack(
-        (np.cos(theta), np.zeros_like(theta), -np.sin(theta))
+        ((1 if entry else -1) * np.cos(theta), np.zeros_like(theta), -np.sin(theta))
     )
     _, xyz = crossings(path)
     if len(xyz) != 4:
@@ -49,6 +50,9 @@ def audit(folder):
     obs = json.loads((folder / "observations.json").read_text())
     line = np.load(folder / "line.npy")
     errors = []
+    cfg = Setup(folder)
+    sign = 1 if cfg.entry else -1
+    d, r = cfg.driver, cfg.receiver
 
     def check(test, label):
         if not test:
@@ -112,9 +116,9 @@ def audit(folder):
     held = np.min(load, axis=2) > 0.005
     sequence = runs(held[:, 0].astype(int) + 2 * held[:, 1])
     check(
-        [a for a, _ in sequence] == [2] + [3, 1, 3, 2] * n
+        [a for a, _ in sequence] == [1 << d] + [3, 1 << r, 3, 1 << d] * n
         and all(b >= 10 for a, b in sequence if a == 3),
-        "continuous right/both/left/both/right",
+        "continuous driver/both/receiver/both/driver",
     )
     check(not any(x["support"] for x in log), "unexpected support")
     p = values("wire")
@@ -166,7 +170,11 @@ def audit(folder):
         )
     for i, o in enumerate(origins):
         label = str(i + 1)
-        aim = [x for x in obs if x["phase"] == label + " Aim R" and not x.get("fault")]
+        aim = [
+            x
+            for x in obs
+            if x["phase"] == label + " Aim " + cfg.D and not x.get("fault")
+        ]
         ret = [
             x for x in obs if x["phase"] == label + " Aim return" and not x.get("fault")
         ]
@@ -185,22 +193,26 @@ def audit(folder):
             continue
         check(
             all(
-                log[j]["command_phase"] == label + " Drive R" and held[j, 1]
+                log[j]["command_phase"] == label + " Drive " + cfg.D
+                and held[j, d]
+                and not held[j, r]
                 for j in ti[section]
             )
             and all(
-                log[j]["command_phase"] == label + " Draw L" and held[j, 0]
+                log[j]["command_phase"] == label + " Draw " + cfg.R
+                and held[j, r]
+                and not held[j, d]
                 for j in ei[section]
             ),
             label + " wrong owner",
         )
         check(
             ti[section][-1] < ei[section][0]
-            and np.all(np.diff(pts[:, 0]) < 0)
-            and pts[1, 0] > o[0] > pts[2, 0],
+            and np.all(np.diff(pts[:, 0]) * sign < 0)
+            and sign * pts[1, 0] > sign * o[0] > sign * pts[2, 0],
             label + " skipped lip",
         )
-        drift = np.linalg.norm(pts - nominal(o), axis=1) * 1000
+        drift = np.linalg.norm(pts - nominal(o, cfg.entry), axis=1) * 1000
         miss = np.linalg.norm(tail_pts - pts, axis=1) * 1000
         check(np.max(drift) <= 1.0 and np.max(miss) <= 1.0, label + " channel error")
         matched = np.argmin(
@@ -211,8 +223,8 @@ def audit(folder):
             and np.max(np.linalg.norm(line[matched] - tail_pts, axis=1)) < 1.0e-6,
             label + " thread not retained",
         )
-        initial = o + Rotation.from_euler("y", START).apply(
-            [np.linalg.norm(geometry()[2][0]), 0, 0]
+        initial = o + Rotation.from_euler("y", sign * START).apply(
+            [sign * np.linalg.norm(geometry()[2][0]), 0, 0]
         )
         before_after = [
             1000 * float(np.linalg.norm(tip[x["step"]] - initial))
@@ -239,6 +251,10 @@ def audit(folder):
     )
     return dict(
         passed=not errors,
+        mounting=cfg.mounting,
+        driver=cfg.D,
+        receiver=cfg.R,
+        native_order=cfg.native,
         errors=errors,
         ticks=len(log),
         sim_s=log[-1]["sim_s"],

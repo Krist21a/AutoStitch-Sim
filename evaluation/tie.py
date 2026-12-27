@@ -8,16 +8,16 @@ from pathlib import Path
 import numpy as np
 
 from simulation.closure import holes_from_run
-from simulation.tie import Tie, DT, END, N
-from simulation.sources import sha, SCENE, asset
+from simulation.sources import SCENE, asset, sha
+from simulation.tie import DT, END, N, Tie
 
 STRIDE = 200
 
 
-def record(folder, source, load, friction):
+def record(folder, source, load, friction, turn=-3.0, iterations=36, cinch=0.001):
     folder.mkdir(exist_ok=False, parents=True)
     holes = holes_from_run(source)
-    b = Tie(holes, mu=friction, stress=load)
+    b = Tie(holes, mu=friction, stress=load, turn=turn, iters=iterations, cinch=cinch)
     nframes = round((20.25 if load else END) / (DT * STRIDE))
     start = time.perf_counter()
     info = dict(
@@ -29,7 +29,16 @@ def record(folder, source, load, friction):
         s7_result_sha256=sha(source / "result.json") if source else None,
         params=dict(
             zip(
-                ("turn", "mu", "pull_n", "drag_n", "iterations", "external_n"), b.params
+                (
+                    "turn",
+                    "mu",
+                    "pull_n",
+                    "drag_n",
+                    "iterations",
+                    "external_n",
+                    "cinch_n",
+                ),
+                b.params,
             )
         ),
         planned_frames=nframes,
@@ -98,5 +107,18 @@ if __name__ == "__main__":
     parser.add_argument("--from-run", type=Path)
     parser.add_argument("--stress-mn", type=float, default=0.0)
     parser.add_argument("--mu", type=float, default=0.4)
+    parser.add_argument(
+        "--cinch-mn", type=float, choices=(1.0, 2.0, 4.0, 6.0, 8.0), default=1.0
+    )
+    parser.add_argument("--turn", type=float, choices=(-3.0, -5.0, 3.0), default=-3.0)
+    parser.add_argument("--iterations", type=int, choices=(36, 54, 72), default=36)
     args = parser.parse_args()
-    record(args.out, args.from_run, args.stress_mn * 0.001, args.mu)
+    record(
+        args.out,
+        args.from_run,
+        args.stress_mn * 0.001,
+        args.mu,
+        args.turn,
+        args.iterations,
+        args.cinch_mn * 0.001,
+    )

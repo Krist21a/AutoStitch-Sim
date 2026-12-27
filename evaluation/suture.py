@@ -13,14 +13,15 @@ from evaluation.experiment import save
 from evaluation.run import actual
 from perception.frame import capture
 from perception.render import Rig
+from simulation.mounts import CONFIGS, INSTALLED, REFERENCE
 from simulation.needle import geometry
 from simulation.sources import CAM, ROOT, SCENE, asset, sha
-from simulation.suture import PadBench
+from simulation.suture import LeftDriveBench, PadBench
 from simulation.wound import endpoints
 from teleoperation.suture import RunningSuture
 
 
-def run(out, blind=False, speed=2):
+def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
     out.mkdir(parents=True, exist_ok=False)
     source = {
         str(p.relative_to(ROOT)): sha(p)
@@ -36,11 +37,15 @@ def run(out, blind=False, speed=2):
         for p in (ROOT / path).iterdir()
         if p.suffix in (".py", ".yaml")
     }
-    b = PadBench()
+    b = (LeftDriveBench if left_drive else PadBench)(CONFIGS[mounting])
     ctrl = RunningSuture(b)
     rig = Rig(b)
     setup = dict(
         simulated=True,
+        driver="LR"[b.driver],
+        mounting=b.mounting,
+        dynamic_thread=b.thread is not None,
+        sites=b.sites,
         fit_disk=ctrl.vision.fit_disk,
         scene=sha(asset(SCENE)),
         eyes=sha(asset(CAM)),
@@ -106,6 +111,10 @@ def run(out, blind=False, speed=2):
                     rcm_mm=[1000 * actual(b, k)[1] for k in range(2)],
                     **ctrl.telemetry(),
                 )
+                if b.thread is not None and (
+                    i % 16 == 0 or ctrl.phase == "Done" or ctrl.fault
+                ):
+                    row["filament_m"] = b.line.tolist()
                 print(json.dumps(row, allow_nan=False), file=f)
                 if prior != ctrl.phase or i % 1000 == 0 or msg or ctrl.fault:
                     f.flush()
@@ -151,5 +160,17 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--blind", action="store_true")
     p.add_argument("--speed", type=int, default=2, choices=(1, 2))
+    p.add_argument("--left-drive", action="store_true")
+    p.add_argument("--installed", action="store_true")
     args = p.parse_args()
-    raise SystemExit(0 if run(args.out, args.blind, args.speed) else 1)
+    raise SystemExit(
+        0
+        if run(
+            args.out,
+            args.blind,
+            args.speed,
+            args.left_drive,
+            INSTALLED if args.installed else REFERENCE,
+        )
+        else 1
+    )

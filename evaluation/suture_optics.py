@@ -9,13 +9,16 @@ from PIL import Image
 
 from perception.frame import capture
 from perception.render import Rig
-from simulation.suture import PadBench
+from simulation.mounts import CONFIGS, INSTALLED, REFERENCE
+from simulation.suture import LeftDriveBench, PadBench
 from teleoperation.suture import RunningSuture
 
 
-def challenge(out):
+def challenge(out, left=False, installed=False):
     out.mkdir(parents=True, exist_ok=False)
-    b = PadBench()
+    b = (LeftDriveBench if left else PadBench)(
+        CONFIGS[INSTALLED if installed else REFERENCE]
+    )
     ctrl = RunningSuture(b)
     rig = Rig(b)
     results = []
@@ -38,7 +41,7 @@ def challenge(out):
                 pair = [np.roll(frame, shift, axis=1) for frame in orig]
             ctrl.receive(capture(ctrl, pair))
             Image.fromarray(np.hstack(pair)).save(out / f"shift-{shift}.png")
-            change = ctrl.plan[0].pose[1, :3, 3] - ctrl.start[1, :3, 3]
+            change = ctrl.plan[0].pose[b.driver, :3, 3] - ctrl.start[b.driver, :3, 3]
             results.append(
                 dict(
                     horizontal_px=shift,
@@ -68,4 +71,7 @@ def challenge(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    raise SystemExit(int(not challenge(parser.parse_args().out)))
+    parser.add_argument("--left-drive", action="store_true")
+    parser.add_argument("--installed", action="store_true")
+    a = parser.parse_args()
+    raise SystemExit(int(not challenge(a.out, a.left_drive, a.installed)))

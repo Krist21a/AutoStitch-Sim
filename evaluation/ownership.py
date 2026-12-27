@@ -8,8 +8,8 @@ import mujoco as mj
 import numpy as np
 from PIL import Image, ImageDraw
 
-from evaluation.suture_movie import font, WHITE, GRAY, MINT
-from simulation.suture import PadBench
+from evaluation.suture_movie import GRAY, MINT, WHITE, font
+from evaluation.suture_setup import Setup, show_line
 from simulation.views import VIEWS, camera, optics, options
 
 
@@ -32,7 +32,13 @@ def trace_arms(model, scene):
 def export(folder):
     if not json.loads((folder / "audit.json").read_text())["passed"]:
         raise ValueError("S7 audit required")
-    b = PadBench()
+    cfg = Setup(folder)
+    b = cfg.bench()
+    events = json.loads((folder / "audit.json").read_text())["rows"][0]
+    steps = [
+        round(np.mean(events[key]) / 16) * 16 for key in ("tip_steps", "tail_steps")
+    ]
+    l, r = cfg.native
     page = Image.new("RGB", (1792, 1080), "#101e2a")
     draw = ImageDraw.Draw(page)
 
@@ -48,9 +54,9 @@ def export(folder):
         GRAY,
         "rm",
     )
-    label(24, 86, "F1  整机     ·     左 UR5    /    右 UR5e", 21)
+    label(24, 86, f"F1  整机     ·     左 {r}    /    右 {l}", 21)
     for x, name in ((692, "原始左眼"), (1240, "原始右眼")):
-        label(x, 86, name + "     ·     左 UR5e    /    右 UR5", 21)
+        label(x, 86, name + f"     ·     左 {l}    /    右 {r}", 21)
     count = 0
     with (
         mj.Renderer(b.m, 900, 1600) as bench,
@@ -60,16 +66,16 @@ def export(folder):
         for row in map(json.loads, stream):
             wire = np.asarray(row["wire"])
             b.pad.step(wire, 0.01)
-            if row["step"] not in (1100, 4200):
+            if row["step"] not in steps:
                 continue
-            if row["command_phase"] != ("1 Drive R", "1 Draw L")[count]:
+            if row["command_phase"] != ("1 Drive " + cfg.D, "1 Draw " + cfg.R)[count]:
                 raise ValueError("Witness steps apply only to the recorded S7 run")
             b.set(np.array(row["q"]))
             idx = b.m.body("needle").mocapid[0]
             b.d.mocap_pos[idx] = wire[:3]
             b.d.mocap_quat[idx] = wire[3:]
             mj.mj_forward(b.m, b.d)
-            b.draw_material()
+            show_line(b, row)
             y = 112 + 480 * count
             bench.update_scene(
                 b.d, camera=camera(b, VIEWS["bench"]), scene_option=options()
@@ -92,12 +98,16 @@ def export(folder):
                     (692 + 548 * k, y),
                 )
             held = np.array(row["load_n"]).reshape(2, 2)
-            if (held.min(axis=1) > 0.005).tolist() != [count == 1, count == 0]:
+            if (held.min(axis=1) > 0.005).tolist() != [
+                count == b.driver,
+                count != b.driver,
+            ]:
                 raise ValueError("Unexpected load")
             label(
                 24,
                 y + 393,
-                ("右手 UR5e 持针穿刺", "左手 UR5 拔针引线")[count],
+                ("左手 UR5", "右手 UR5e")[b.driver ^ count]
+                + (" 持针穿刺", " 拔针引线")[count],
                 25,
                 MINT,
             )

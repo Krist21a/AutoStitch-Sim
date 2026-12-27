@@ -14,7 +14,8 @@ def preparation_poses(b):
     result = []
     # Preserve the approach vector of each instrument. Roll its jaws towards
     # the image plane without changing the opening or swapping hands.
-    for side, x in (("L", 0.018), ("R", -0.018)):
+    for side, site in zip("LR", b.sites, strict=True):
+        x = -0.018 if site else 0.018
         pose = np.eye(4)
         pose[:3, 3] = center + view @ np.array([x, 0, -0.09])
         r = b.d.site(side + "tcp").xmat.reshape(3, 3)

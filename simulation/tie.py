@@ -2,17 +2,19 @@
 
 import numpy as np
 from numba import njit
+
 from .closure import (
-    NY,
-    MID,
     BRIDGES,
+    MID,
+    NY,
     SEAT,
     profile,
     route,
     step_lips,
 )
-from .wound import surface
 from .filament import solve
+from .running_thread import REEL_LENGTH
+from .wound import surface
 
 N = 128
 DS = 0.0005
@@ -195,6 +197,7 @@ def evolve(
     drag,
     iters,
     stress,
+    cinch,
 ):
     grad = np.zeros(NY)
     external = grad.copy()
@@ -216,6 +219,7 @@ def evolve(
             external[MID + 3 - 6 * k] += (
                 max(0.0, forces[j])
                 * d[0]
+                * np.sign(h[0, 0] - h[11, 0])
                 * (1.0 - 2 * k)
                 / max(1.0e-12, np.sqrt(d @ d))
             )
@@ -249,6 +253,10 @@ def evolve(
                     if t < 4.5 or 6.0 < t < 9.5
                     else 0.001
                 )
+                # Ramp the target for the final opposing pull. Both
+                # feeders remain free to pay out and fully release at DROP.
+                if t >= 9.5:
+                    ref += (cinch - 0.001) * min(1.0, (t - 9.5) / 0.8)
                 if t < 0:
                     ref = pull * min(1.0, (t + PULL) / 0.45)
                 r = grip[k] - p[end - 1]
@@ -270,6 +278,7 @@ def evolve(
         for k in range(2):
             rest[k * N] = local_len[k, 0]
             rest[k * N + n[k] - 1] = local_len[k, 1]
+        # The minimum is measured after the final collision sweep.
         f, inter, floor_count, mind, eps = solve(
             p,
             old,
@@ -304,7 +313,15 @@ def evolve(
 
 class Tie:
     def __init__(
-        self, holes, turn=-3.0, mu=0.40, pull=0.004, drag=0.00078, iters=36, stress=0.0
+        self,
+        holes,
+        turn=-3.0,
+        mu=0.40,
+        pull=0.004,
+        drag=0.00078,
+        iters=36,
+        stress=0.0,
+        cinch=0.001,
     ):
         self.h = holes
         self.lip = profile(holes)
@@ -341,6 +358,7 @@ class Tie:
             float(drag),
             int(iters),
             float(stress),
+            float(cinch),
         )
         self.length = self.stat[0] + L.sum()
 
@@ -366,7 +384,13 @@ class Tie:
             *self.params,
         )
         self.ticks += steps
+        if self.reserve() < 0:
+            raise ValueError("Thread supply exhausted")
         return stats
+
+    def reserve(self):
+        # The reset after unloading can return material to the same reel.
+        return REEL_LENGTH - (self.length + self.stat[3:5].sum())
 
     def checked_advance(self, steps):
         """Stop on a resolved overlap. Preserve the last valid interactive state."""

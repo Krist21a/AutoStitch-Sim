@@ -10,7 +10,7 @@ import mujoco as mj
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from simulation.suture import PadBench
+from evaluation.suture_setup import Setup, opposite_role, show_line
 from simulation.views import (
     VIEWS,
     camera,
@@ -54,7 +54,7 @@ def font(size, bold):
     return ImageFont.truetype(path, size, index=2 if path.endswith(".ttc") else 0)
 
 
-def panel(left_eye, right_eye, row):
+def panel(left_eye, right_eye, row, driver=1, sites=(0, 1)):
     """Chinese labels, simulation clock and sampled loads, no extrapolation."""
     page = Image.new("RGB", (1600, 900), "#101e2a")
     d = ImageDraw.Draw(page)
@@ -64,7 +64,18 @@ def panel(left_eye, right_eye, row):
 
     num, action = row["command_phase"].split(" ", 1)
     done = row["phase"] == "Done"
-    label = LABELS[action] if not done else "三针完成，右手持针"
+    labels = (
+        LABELS
+        if driver
+        else {
+            opposite_role(key): text.translate(str.maketrans("右左", "左右"))
+            for key, text in LABELS.items()
+        }
+    )
+    label = labels[action] if not done else "三针完成，" + "左右"[driver] + "手持针"
+    names = ("UR5   左手", "UR5e   右手")
+    tints = ("#8bd8ff", "#8af0cf")
+    left = sites.index(1)
     text(24, 42, "AutoStitch", 35, MINT, True)
     text(247, 44, "双臂连续缝合", 31, WHITE, True)
     text(596, 44, f"第 {num} / 3 针", 26, MINT, True)
@@ -73,9 +84,9 @@ def panel(left_eye, right_eye, row):
     # The sensor images have no painted labels, rotation, reflection or crop.
     for x, picture, eye in ((24, left_eye, "左眼"), (820, right_eye, "右眼")):
         page.paste(picture.resize((756, 672), Image.Resampling.LANCZOS), (x, 106))
-        text(x, 83, "UR5e   右手", 18, "#8af0cf", True)
+        text(x, 83, names[left], 18, tints[left], True)
         text(x + 378, 83, eye + "    /    原始方向", 18, GRAY, False, "mm")
-        text(x + 756, 83, "左手   UR5", 18, "#8bd8ff", True, "rm")
+        text(x + 756, 83, names[1 - left], 18, tints[1 - left], True, "rm")
     force = np.array(row["load_n"]).reshape(2, 2)
     for x, k, name in ((24, 1, "右手  UR5e"), (428, 0, "左手  UR5")):
         held = force[k].min() > 0.005
@@ -87,6 +98,8 @@ def panel(left_eye, right_eye, row):
             x, 852, f"双叶载荷   {force[k, 0]:.3f}   /   {force[k, 1]:.3f} N", 19, GRAY
         )
     text(820, 810, f"仿真时间   {row['sim_s']:06.2f} s", 21, WHITE)
+    if row.get("thread"):
+        text(1130, 810, f"针尾张力  {row['material']['tension_mN']:.3f} mN", 19, GRAY)
     v = row["visual"]
     text(
         820,
@@ -119,7 +132,11 @@ def render(folder, preview=False):
         status = json.loads((folder / "audit.json").read_text())
         if not status["passed"]:
             raise ValueError("Re-run audit before export")
-    b = PadBench()
+        if json.loads((folder / "setup.json").read_text()).get("dynamic_thread"):
+            thread = json.loads((folder / "thread.json").read_text())
+            if not thread["passed"] or thread["ticks"] != status["ticks"]:
+                raise ValueError("Unverified exterior contact")
+    b = Setup(folder).bench()
     cam = camera(b, VIEWS["right"])
     eye = camera(b, VIEWS["left"])
     opt = options()
@@ -171,7 +188,7 @@ def render(folder, preview=False):
                 b.pad.step(wire, 0.01)
                 if preview:
                     if (
-                        i not in (0, 1200, 2400, 3050, 4500, 7000, 12000, 18300, 24500)
+                        i not in (0, 1200, 2400, 3056, 4496, 7008, 12000, 18304, 24496)
                         and row["phase"] != "Done"
                     ):
                         continue
@@ -184,13 +201,13 @@ def render(folder, preview=False):
                 b.d.mocap_pos[idx] = wire[:3]
                 b.d.mocap_quat[idx] = wire[3:]
                 mj.mj_forward(b.m, b.d)
-                b.draw_material()
+                show_line(b, row)
                 pair = []
                 for sensor in (eye, cam):
                     view.update_scene(b.d, camera=sensor, scene_option=opt)
                     optics(b.m, sensor, view.scene)
                     pair.append(Image.fromarray(view.render()))
-                page = panel(*pair, row)
+                page = panel(*pair, row, b.driver, b.sites)
                 if (
                     preview
                     or row["phase"] == "Done"

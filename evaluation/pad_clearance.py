@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 from numba import njit
 
+from evaluation.suture_setup import Setup
 from simulation.backend import Backend
-from simulation.wound import surface, STEP, XY
+from simulation.wound import STEP, XY, surface
 
 
 @njit(cache=True)
@@ -33,7 +34,7 @@ def minimum(vertices, rot, offset, terrain, high, origin, step, best):
 
 
 def clearance(folder):
-    bench = Backend()
+    bench = Backend(Setup(folder).config)
     m, d = bench.m, bench.d
     mesh = []
     for side in "LR":

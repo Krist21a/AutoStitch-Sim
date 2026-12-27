@@ -2,23 +2,24 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import time
+from pathlib import Path
+
 import glfw
 import numpy as np
 from OpenGL import GL as gl
 from PIL import Image, ImageDraw
 
-from evaluation.suture_movie import font, WHITE, MINT, GRAY
+from evaluation.suture_movie import GRAY, MINT, WHITE, font
 from evaluation.tie import STRIDE
 from simulation.closure import holes_from_run
 from simulation.sources import ROOT, sha
-from simulation.tie import Tie, DT, PULL, DROP, END
+from simulation.tie import DROP, DT, END, PULL, Tie
 from simulation.tie_view import Patch
 
 W, H = 1600, 900
-DEFAULT = ROOT / "runs/s7dev/v9"
+DEFAULT = ROOT / "runs/installed/right"
 
 
 def stage(t, stress):
@@ -189,6 +190,19 @@ def export_movie(window, folder, preview):
     info = json.loads((folder / "setup.json").read_text())
     if not info["complete"] or sha(folder / "state.npz") != info["state_sha256"]:
         raise ValueError("Only completed trials can be exported")
+    audit = json.loads((folder / "audit.json").read_text())
+    if not (
+        audit["completed"]
+        and audit["release_verified"]
+        and not audit["fault"]
+        and min(
+            audit["min_saved_self_gap_mm"],
+            audit["min_saved_surface_gap_mm"],
+            audit["min_substep_candidate_gap_mm"],
+        )
+        >= 0
+    ):
+        raise ValueError("Cannot export an incomplete or intersecting thread as a demo")
     if glfw.get_framebuffer_size(window) != (W, H):
         raise RuntimeError("Unexpected film size")
     with np.load(folder / "state.npz") as f:
@@ -271,12 +285,19 @@ def export_movie(window, folder, preview):
                 raise RuntimeError("Movie export failed")
 
 
-def interactive(window, args):
-    holes = holes_from_run(args.from_run)
+def interactive(window, args, live=None):
+    holes = holes_from_run(args.from_run) if live is None else live
     load = args.stress
 
     def reset():
-        return Tie(holes, mu=args.mu, stress=0.004 if load else 0.0)
+        return Tie(
+            holes,
+            mu=args.mu,
+            stress=0.004 if load else 0.0,
+            turn=args.turn,
+            iters=args.iterations,
+            cinch=args.cinch_mn * 0.001,
+        )
 
     b = reset()
     patch = Patch(b)
@@ -331,7 +352,8 @@ def interactive(window, args):
             running = False
         if dirty:
             info = dict(
-                params=dict(external_n=load), s7_result_sha256=bool(args.from_run)
+                params=dict(external_n=load),
+                s7_result_sha256=bool(args.from_run) or live is not None,
             )
             data = dict(
                 ticks=b.ticks,
@@ -363,9 +385,34 @@ def main():
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--stress", action="store_true")
     parser.add_argument("--mu", type=float, default=0.4)
+    parser.add_argument(
+        "--cinch-mn", type=float, choices=(1.0, 2.0, 4.0, 6.0, 8.0), default=1.0
+    )
+    parser.add_argument("--turn", type=float, choices=(-3.0, -5.0, 3.0), default=-3.0)
+    parser.add_argument("--iterations", type=int, choices=(36, 54, 72), default=36)
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--seconds", type=float, default=0.0)
-    args = parser.parse_args()
+    launch(parser.parse_args())
+
+
+def resume(holes):
+    launch(
+        argparse.Namespace(
+            seconds=0,
+            mu=0.40,
+            turn=-3.0,
+            iterations=36,
+            cinch_mn=1.0,
+            stress=False,
+            auto=False,
+            export=None,
+            from_run=None,
+        ),
+        holes,
+    )
+
+
+def launch(args, live=None):
     if not glfw.init():
         raise RuntimeError("Desktop OpenGL required")
     try:
@@ -380,7 +427,7 @@ def main():
         if args.export:
             export_movie(window, args.export, args.preview)
         else:
-            interactive(window, args)
+            interactive(window, args, live)
     finally:
         glfw.terminate()
 

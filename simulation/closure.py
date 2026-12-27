@@ -1,11 +1,13 @@
 """Reduced transverse modes of the scene pad and sliding suture channels, SI."""
 
-from pathlib import Path
 import json
+from pathlib import Path
+
 import numpy as np
 from numba import njit
-from .wound import height, rows, STEP, XY
-from .sources import sha, asset, SCENE
+
+from .sources import SCENE, asset, sha
+from .wound import STEP, XY, height, rows
 
 # Two opposite lips per mode, zero displacement at the ends of the patch.
 DY = 0.007 / 3
@@ -36,14 +38,27 @@ def holes_from_run(folder=None):
         and result["cycles"] == 3
     ):
         raise ValueError("An audited three-stitch scene run is required")
-    holes = np.array(result["tails"])
+    from evaluation.suture_setup import Setup
+
+    if meta.get("dynamic_thread"):
+        line = json.loads((path / "thread.json").read_text())
+        if not line["passed"] or line["ticks"] != report["ticks"]:
+            raise ValueError("Failed exterior thread audit")
+    return validate_holes(result["tails"], Setup(path).entry)
+
+
+def validate_holes(points, entry):
+    from evaluation.suture_audit import nominal
+
+    holes = np.asarray(points, dtype=float).copy()
     if (
         holes.shape != (12, 3)
         or not np.isfinite(holes).all()
         or np.max(abs(height(holes[:, :2]) - holes[:, 2])) > 0.00012
     ):
         raise ValueError("Channel geometry does not match the reference surface")
-    if np.max(np.linalg.norm(holes - holes_from_run(), axis=1)) > 0.002:
+    expected = np.vstack([nominal(o, entry) for o in rows()])
+    if np.max(np.linalg.norm(holes - expected, axis=1)) > 0.002:
         raise ValueError("Channel outside the three-stitch patch")
     return holes
 

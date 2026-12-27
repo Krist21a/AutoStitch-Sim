@@ -2,6 +2,7 @@
 
 import numpy as np
 from numba import njit
+
 from .closure import press
 
 
@@ -241,14 +242,24 @@ def solve(
         contact(p, old, w, pairs, n, dia, mu)
         if it % 4 == 3 or it == its - 1:
             floor_count += press(p, old, w, edges, grid, lip, u, y0, 0.000235, 0.36)
-    mind = dia + 0.00025
-    inter = 0
-    for k in range(n):
-        i, j = pairs[k, 0], pairs[k, 1]
-        d = nearest(p, i, j)[5]
-        mind = min(mind, d)
-        if d <= dia + 0.000001 and i < 128 and 128 <= j < 256:
-            inter += 1
+    # Resolving the final pair may push an earlier pair back together.
+    # Rebuild the contact set after stretching. If more than 20 microns
+    # of the solver's buffer have been consumed, iterate normal constraints
+    # at fixed material length, without applying friction a second time.
+    for sweep in range(13):
+        n = candidates(p, all_edges, dia + 0.00025, pairs)
+        mind = dia + 0.00025
+        inter = 0
+        for k in range(n):
+            i, j = pairs[k, 0], pairs[k, 1]
+            d = nearest(p, i, j)[5]
+            mind = min(mind, d)
+            if d <= dia + 0.000001 and i < 128 and 128 <= j < 256:
+                inter += 1
+        if mind >= dia - 0.000020 or sweep == 12:
+            break
+        contact(p, old, w, pairs, n, dia, 0.0)
+        floor_count += press(p, old, w, edges, grid, lip, u, y0, 0.000235, 0.0)
     strain = 0.0
     for i in edges:
         x = p[i + 1, 0] - p[i, 0]

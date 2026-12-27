@@ -6,16 +6,21 @@ import mujoco as mj
 import numpy as np
 
 from .build import node, vec
+from .mounts import INSTALLED
 from .needle import Needle, jaw_poses, settings, visual_model
 from .pad_plan import ready
+from .running_thread import RADIUS, RunningThread
 from .transfer import TransferBench
-from .wound import Wound, rows, height, line_nodes
+from .wound import Wound, height, line_nodes, rows
 
 
 class PadBench(TransferBench):
+    driver = 1
+
     def load_model(self, path):
         self.rows = rows()
-        self.home, preload = ready(self.rows[0])
+        self.entry = self.sites[self.driver]
+        self.home, preload = ready(self.rows[0], self.driver, self.mounting)
         self.experiment = dict(settings(), preload=preload)
         self.needle = Needle(self.experiment)
         root = visual_model(path, self.experiment)
@@ -24,8 +29,8 @@ class PadBench(TransferBench):
 
     def decorate(self, root):
         world = root.find("worldbody")
-        self.radius = 0.00014
-        self.anchor = self.rows[0] + [0.021, -0.012, 0]
+        self.radius = RADIUS if self.mounting == INSTALLED else 0.00014
+        self.anchor = self.rows[0] + [0.021 if self.entry else -0.021, -0.012, 0]
         self.anchor[2] = height(self.anchor[:2]) + self.radius
         node(
             world,
@@ -67,6 +72,7 @@ class PadBench(TransferBench):
         self.show_needle()
         self.pad = Wound()
         self.pad.step(self.needle.pose, 0.01)
+        self.thread = RunningThread(self) if self.mounting == INSTALLED else None
         self.strands = np.array([self.m.geom(f"strand{i}").id for i in range(256)])
         self.holes = np.array([self.m.geom(f"hole{i}").id for i in range(12)])
         self.draw_material()
@@ -80,10 +86,16 @@ class PadBench(TransferBench):
         super().advance_task(dt)
         if dt > 1.0e-9:
             self.pad.step(self.needle.pose, dt)
+            if self.thread is not None:
+                self.thread.step(self, dt)
         self.draw_material()
 
     def draw_material(self):
-        self.line = p = line_nodes(self.pad, self.anchor, self.radius)
+        self.line = p = (
+            self.thread.line
+            if self.thread is not None
+            else line_nodes(self.pad, self.anchor, self.radius)
+        )
         ids = self.strands[: len(p) - 1]
         if len(p) - 1 > len(ids) or len(self.pad.tip) > len(self.holes):
             raise ValueError("Unexpected suture length or extra puncture")
@@ -99,3 +111,7 @@ class PadBench(TransferBench):
         x /= np.linalg.norm(x, axis=1)[:, None]
         self.d.geom_xmat[ids] = np.stack((x, np.cross(z, x), z), axis=2).reshape(-1, 9)
         self.m.geom_size[ids, 1] = lengths / 2
+
+
+class LeftDriveBench(PadBench):
+    driver = 0

@@ -7,7 +7,9 @@ import numpy as np
 import yaml
 
 from .build import OUT, generate
-from .sources import ROOT, START, B, asset, baseline, sha
+from .mounts import REFERENCE, layout
+from .sources import ROOT, START, B, asset, sha
+from .sources import baseline as baseline
 
 
 def raw(q):
@@ -66,25 +68,26 @@ class Backend:
         cfg = yaml.safe_load(Path(config).read_text())
         self.specs = cfg["arms"]
         self.cfg = cfg["provisional"]
+        self.mounting = self.cfg["mounting"]
+        self.arm_specs, self.sites = layout(self.mounting)
         self.limits = np.array(
-            [
-                a["scene_jaw_joint_limits_min_max_speed"]
-                for a in baseline()["arms"].values()
-            ]
+            [a["scene_jaw_joint_limits_min_max_speed"] for a in self.arm_specs.values()]
         )
         key = hashlib.sha256(
             (
                 str(cfg)
                 + sha(ROOT / "simulation/build.py")
+                + sha(ROOT / "simulation/mounts.py")
                 + sha(ROOT / "simulation/scene_geometry.py")
                 + sha(B / "SHA256SUMS")
             ).encode()
         ).hexdigest()
-        stamp = OUT / "version"
+        out = OUT if self.mounting == REFERENCE else OUT / self.mounting
+        stamp = out / "version"
         if not stamp.exists() or stamp.read_text() != key:
-            generate(cfg)
+            generate(cfg, out)
             stamp.write_text(key)
-        self.m = m = self.load_model(OUT / "bench.xml")
+        self.m = m = self.load_model(out / "bench.xml")
         self.d = mj.MjData(m)
         self.index = np.array(
             [
@@ -144,7 +147,17 @@ class Backend:
 
     def reset(self):
         mj.mj_resetData(self.m, self.d)
-        self.set(init())
+        if self.mounting == REFERENCE:
+            self.set(init())
+        else:
+            from .pad_plan import ready
+            from .wound import rows
+
+            q, _ = ready(rows()[0], 1, self.mounting)
+            q[:, 10] = 0.24
+            self.set(q)
+            if not self.valid(q) or self.distance()[0] < self.cfg["margin_m"]:
+                raise ValueError("Unsafe installation reset")
 
     def set(self, q):
         if q.shape != (2, 11) or not np.isfinite(q).all():

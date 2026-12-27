@@ -9,7 +9,8 @@ import trimesh
 import yaml
 from scipy.spatial.transform import Rotation
 
-from .sources import CAM, SCENE, ROOT, B, asset, baseline, sha
+from .mounts import layout
+from .sources import CAM, ROOT, SCENE, B, asset, sha
 
 OUT = ROOT / "models/generated"
 I = np.eye(4)
@@ -150,8 +151,8 @@ def add_workspace(w, assets):
         )
 
 
-def generate(cfg):
-    OUT.mkdir(exist_ok=True, parents=True)
+def generate(cfg, folder=OUT):
+    folder.mkdir(exist_ok=True, parents=True)
     xml = E.Element("mujoco", model="AutoStitch")
     node(xml, "compiler", angle="radian", inertiafromgeom="false")
     node(xml, "option", gravity="0 0 0", timestep=cfg["provisional"]["physics_dt"])
@@ -236,13 +237,13 @@ def generate(cfg):
             report[name] = data
             ext = ".obj" if len(g.faces) > 200000 else ".stl"
             if ext == ".obj":
-                (OUT / (name + ext)).write_text(
+                (folder / (name + ext)).write_text(
                     trimesh.exchange.obj.export_obj(
                         g, include_texture=False, include_color=False
                     )
                 )
             else:
-                g.export(OUT / (name + ext))
+                g.export(folder / (name + ext))
             node(assets, "mesh", name=name, file=name + ext, inertia="shell")
             out.append(
                 (
@@ -263,7 +264,8 @@ def generate(cfg):
     ).as_matrix()
     with (B / "reports/assembly_crosscheck.csv").open(encoding="utf-8-sig") as f:
         parts = list(csv.DictReader(f))
-    for side, a in baseline()["arms"].items():
+    arms, _ = layout(cfg["provisional"]["mounting"])
+    for side, a in arms.items():
         spec = cfg["arms"][side]
         if [spec[k] for k in ("model", "operator_hand", "scene_id")] != [
             a["model"],
@@ -457,9 +459,9 @@ def generate(cfg):
             rgba="1 .48 .04 1",
             group=4,
         )
-    (OUT / "mesh.json").write_text(json.dumps(report))
-    E.ElementTree(xml).write(OUT / "bench.xml")
-    return OUT / "bench.xml"
+    (folder / "mesh.json").write_text(json.dumps(report))
+    E.ElementTree(xml).write(folder / "bench.xml")
+    return folder / "bench.xml"
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from evaluation.suture_movie import FPS, STRIDE
+from evaluation.suture_setup import Setup, opposite_role
 
 
 def review(folder):
@@ -24,6 +25,17 @@ def review(folder):
         ("Return R", "右手接回"),
         ("Reset R", "右手复位"),
     ]
+    cfg = Setup(folder)
+    if not cfg.driver:
+        buttons = [
+            (
+                opposite_role(k),
+                txt.translate(str.maketrans("右左", "左右")),
+            )
+            for k, txt in buttons
+        ]
+    l, r = cfg.native
+    hands = ("左手控制的 UR5", "右手控制的 UR5e")
     body = []
     for record in audit["rows"]:
         i = record["row"]
@@ -43,7 +55,7 @@ def review(folder):
         if not (folder / name).is_file():
             raise FileNotFoundError(folder / name)
         num, phase = m["phase"].split(" ", 1)
-        action = {"Aim R": "进针", "Aim return": "回交"}[phase]
+        action = {"Aim " + cfg.D: "进针", "Aim return": "回交"}[phase]
         pairs.append(
             f'<option value="./{name}">第 {int(num)} 针 · {action}　'
             f"{(m['step'] + 1) / 100:.2f} s　{len(m['markers'])} 个色标　"
@@ -82,7 +94,9 @@ dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:550}
 <main><section><video preload="auto" controls playsinline src="./demo.mp4"></video>
 <nav>仿真播放速度 <button data-speed=".25">1×</button><button data-speed=".5">2×</button><button data-speed="1" class="current">4×</button>
 <button id="back">上一帧</button><button id="next">下一帧</button></nav>
-<p>点击动作可跳转。视频内的 4× 为原始导出倍率，末帧保留两秒。左右眼按传感器原始方向并排显示。每只眼中，画面左侧为右手控制的 UR5e，负责进针。画面右侧为左手控制的 UR5，负责接针引线、交回。</p>
+<p>点击动作可跳转。视频内的 4× 为原始导出倍率，末帧保留两秒。左右眼按传感器原始方向并排显示。"""
+        + f"每只眼中，左侧为 {l}，右侧为 {r}。{hands[cfg.driver]} 进针，{hands[cfg.receiver]} 接针引线、交回。"
+        + """</p>
 <p>红色标记为针尖，紫色标记为针尾。每臂显示两片钳叶的虚拟载荷。针尖到目标取每针首次与末次对准的仿真几何距离。穿越点以规划圆弧与垫面的交点为参照，针尾以针尖实际穿越位置为参照。</p>
 <details><summary>查看视觉伺服实际使用的双目图像</summary>
 <p>按曝光时刻排列，左眼在左、右眼在右。残差为估计针位姿相对目标的最大标记点距离。点击图片可查看原图。</p>

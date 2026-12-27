@@ -7,23 +7,32 @@ mode=${1:-s1}
 if (( $# )); then shift; fi
 case "$mode" in
   s0) exec .venv/bin/python -m simulation.smoke --viewer "$@" ;;
-  s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/bench.yaml "$@" ;;
-  s2) exec .venv/bin/python -m teleoperation.debug --config configs/bench.yaml "$@" ;;
-  s25) exec .venv/bin/python -m teleoperation.debug --config configs/bench.yaml --view stereo "$@" ;;
+  s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/installed.yaml "$@" ;;
+  s2) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml "$@" ;;
+  s25) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml --view stereo "$@" ;;
   s3) exec .venv/bin/python -m teleoperation.transfer --config configs/bench.yaml --view stereo "$@" ;;
   s4) exec .venv/bin/python -m teleoperation.vision --config configs/bench.yaml --view stereo "$@" ;;
   s5) exec .venv/bin/python -m teleoperation.mechanics --config configs/bench.yaml --view stereo "$@" ;;
   s6) exec .venv/bin/python -m teleoperation.stitch --config configs/bench.yaml --view stereo "$@" ;;
-  s7) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view stereo "$@" ;;
+  s7) exec .venv/bin/python -m teleoperation.suture --config configs/installed.yaml --view stereo "$@" ;;
+  s7-left) exec .venv/bin/python -m teleoperation.suture_left --config configs/installed.yaml --view stereo "$@" ;;
+  s7-original) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view stereo "$@" ;;
   s8) exec .venv/bin/python -m teleoperation.tie "$@" ;;
-  s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-runs/s8/nominal/demo.mp4}" ;;
-  demo)
-    film="${1:-runs/s7/demo.mp4}"
+  review) exec xdg-open "$(realpath runs/installed/index.html)" ;;
+  full-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S7 + S8" -i "${1:-runs/installed/full.mp4}" ;;
+  s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-runs/installed/tie/demo.mp4}" ;;
+  demo|demo-left|demo-original)
+    case "$mode" in
+      demo) dir=runs/installed/right ;;
+      demo-left) dir=runs/installed/left ;;
+      demo-original) dir=runs/s7 ;;
+    esac
+    film="${1:-$dir/demo.mp4}"
     if [[ ! -f "$film" ]]; then
-      echo "No local S7 review found. Run ./run.sh s7 or see docs/S7.md to export a review." >&2
+      echo "No local S7 review found. Run ./run.sh s7 or see docs/INSTALLED.md to export a review." >&2
       exit 1
     fi
     exec ffplay -hide_banner -loglevel error -autoexit -window_title 'AutoStitch | S7 simulation review 4x' -i "$(realpath "$film")"
     ;;
-  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6|s7|s8|s8-demo|demo";exit 2 ;;
+  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6|s7|s7-left|s7-original|s8|s8-demo|review|full-demo|demo|demo-left|demo-original";exit 2 ;;
 esac
