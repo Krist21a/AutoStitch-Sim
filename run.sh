@@ -15,6 +15,8 @@ case "$mode" in
   s5) exec .venv/bin/python -m teleoperation.mechanics --config configs/bench.yaml --view stereo "$@" ;;
   s6) exec .venv/bin/python -m teleoperation.stitch --config configs/bench.yaml --view stereo "$@" ;;
   s7) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view stereo "$@" ;;
+  s8) exec .venv/bin/python -m teleoperation.tie "$@" ;;
+  s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-runs/s8/nominal/demo.mp4}" ;;
   demo)
     film="${1:-runs/s7/demo.mp4}"
     if [[ ! -f "$film" ]]; then
@@ -23,5 +25,5 @@ case "$mode" in
     fi
     exec ffplay -hide_banner -loglevel error -autoexit -window_title 'AutoStitch | S7 simulation review 4x' -i "$(realpath "$film")"
     ;;
-  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6|s7|demo";exit 2 ;;
+  *) echo "Usage: $0 s0|s1|s2|s25|s3|s4|s5|s6|s7|s8|s8-demo|demo";exit 2 ;;
 esac

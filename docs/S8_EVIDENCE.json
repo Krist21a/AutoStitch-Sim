@@ -1,0 +1,652 @@
+{
+  "description": "Post-puncture simulation with two feed clamps",
+  "native_sensor_frames": true,
+  "simulated": true,
+  "pytest_passed": 49,
+  "interactive_X11": [
+    "single_step",
+    "resume",
+    "pause",
+    "reset",
+    "toggle_stress"
+  ],
+  "nominal_movie_sha256": "93883c3e02fb4f37b3bdb3bb44cc8c9600efc287722e7c5d87a01dcad548b518",
+  "nominal_decoded_frames": 591,
+  "repeat_identical": [
+    "h",
+    "lip",
+    "ticks",
+    "p",
+    "n",
+    "u",
+    "port",
+    "stat",
+    "gap",
+    "forces",
+    "balance",
+    "free",
+    "meta"
+  ],
+  "checked_advance_repeat_steps": 118000,
+  "runs": {
+    "nominal": {
+      "source": {
+        "simulated": true,
+        "mode": "post_puncture_feeders",
+        "dt_s": 0.00015,
+        "stride": 200,
+        "scene_sha256": "9bcdda8442eb8319fb04ef99fcbeec82403918fe52d58901c1ffcd1303787d3f",
+        "s7_result_sha256": "acd488a0e9be843672fb994460b00dd0631721dea753e3b066a655d4131b6311",
+        "params": {
+          "turn": -3.0,
+          "mu": 0.4,
+          "pull_n": 0.004,
+          "drag_n": 0.00078,
+          "iterations": 36,
+          "external_n": 0.0
+        },
+        "planned_frames": 590,
+        "complete": true,
+        "last_complete_step": 118000,
+        "runtime_s": 30.845871361998434,
+        "state_sha256": "18b1f36b432d40003ccb056ab324f8f4bb4fd68c735295eaa9ede3e65e09ffcb"
+      },
+      "metrics": {
+        "completed": true,
+        "fault": null,
+        "steps": 118000,
+        "saved_states": 591,
+        "exposed_samples": 970387,
+        "min_saved_surface_gap_mm": 0.0810177092826099,
+        "min_saved_self_gap_mm": 0.04285669155852851,
+        "min_substep_candidate_gap_mm": 0.04285668703432865,
+        "peak_local_abs_strain": 0.07605952171530128,
+        "max_material_balance_error_m": 1.7486012637846216e-15,
+        "pad_projection_count": 3277839,
+        "release_verified": true,
+        "events": [
+          {
+            "time_s": 0.0,
+            "gap_mm": [
+              9.017183903289407,
+              9.213865884219564,
+              9.520951859340043
+            ],
+            "channel_mN": 0.0,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 3.6,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.273097117153521,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 9.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 1.0919994403069389,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 6,
+            "crossing_sides": [
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 15.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.795816649262012,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 14,
+            "crossing_sides": [
+              1,
+              -1,
+              1,
+              -1,
+              1,
+              -1
+            ]
+          },
+          {
+            "time_s": 16.5,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6825296432940147
+            ],
+            "channel_mN": 0.7831773051650349,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 11,
+            "crossing_sides": [
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              -1
+            ]
+          },
+          {
+            "time_s": 17.7,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6838834051090554
+            ],
+            "channel_mN": 0.7827294179756183,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 12,
+            "crossing_sides": [
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              -1
+            ]
+          }
+        ]
+      }
+    },
+    "load": {
+      "source": {
+        "simulated": true,
+        "mode": "post_puncture_feeders",
+        "dt_s": 0.00015,
+        "stride": 200,
+        "scene_sha256": "9bcdda8442eb8319fb04ef99fcbeec82403918fe52d58901c1ffcd1303787d3f",
+        "s7_result_sha256": "acd488a0e9be843672fb994460b00dd0631721dea753e3b066a655d4131b6311",
+        "params": {
+          "turn": -3.0,
+          "mu": 0.4,
+          "pull_n": 0.004,
+          "drag_n": 0.00078,
+          "iterations": 36,
+          "external_n": 0.004
+        },
+        "planned_frames": 675,
+        "complete": true,
+        "last_complete_step": 135000,
+        "runtime_s": 38.54552052400686,
+        "state_sha256": "c88d01e53a34ed97a95ebe867327ac597f4b50d51bf1efa3ecf3544c3bc563c1"
+      },
+      "metrics": {
+        "completed": true,
+        "fault": null,
+        "steps": 135000,
+        "saved_states": 676,
+        "exposed_samples": 1114441,
+        "min_saved_surface_gap_mm": 0.07999999927589777,
+        "min_saved_self_gap_mm": 0.023661559778220157,
+        "min_substep_candidate_gap_mm": 0.02253833524389618,
+        "peak_local_abs_strain": 0.13400990100288324,
+        "max_material_balance_error_m": 1.8041124150158794e-15,
+        "pad_projection_count": 2930764,
+        "release_verified": true,
+        "events": [
+          {
+            "time_s": 0.0,
+            "gap_mm": [
+              9.017183903289407,
+              9.213865884219564,
+              9.520951859340043
+            ],
+            "channel_mN": 0.0,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 3.6,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.273097117153521,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 9.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 1.0919994403069389,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 6,
+            "crossing_sides": [
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 15.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.795816649262012,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 14,
+            "crossing_sides": [
+              1,
+              -1,
+              1,
+              -1,
+              1,
+              -1
+            ]
+          },
+          {
+            "time_s": 16.5,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6825296432940147
+            ],
+            "channel_mN": 0.7831773051650349,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 11,
+            "crossing_sides": [
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              1,
+              -1,
+              -1
+            ]
+          },
+          {
+            "time_s": 20.25,
+            "gap_mm": [
+              2.4857722622944083,
+              1.2029741363859623,
+              2.8948374149425558
+            ],
+            "channel_mN": 0.39334962322219447,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 23,
+            "crossing_sides": [
+              1,
+              1,
+              -1,
+              -1,
+              1,
+              -1,
+              -1,
+              -1
+            ]
+          }
+        ]
+      }
+    },
+    "slip": {
+      "source": {
+        "simulated": true,
+        "mode": "post_puncture_feeders",
+        "dt_s": 0.00015,
+        "stride": 200,
+        "scene_sha256": "9bcdda8442eb8319fb04ef99fcbeec82403918fe52d58901c1ffcd1303787d3f",
+        "s7_result_sha256": "acd488a0e9be843672fb994460b00dd0631721dea753e3b066a655d4131b6311",
+        "params": {
+          "turn": -3.0,
+          "mu": 0.36,
+          "pull_n": 0.004,
+          "drag_n": 0.00078,
+          "iterations": 36,
+          "external_n": 0.004
+        },
+        "planned_frames": 675,
+        "complete": false,
+        "fault": "Thread fully withdrawn",
+        "last_complete_step": 116400,
+        "runtime_s": 29.290235984997707,
+        "state_sha256": "14a4f68ce093bab4f28ae23c9ffd49295bd20b116a9179a6d8f6e35c26fd6cfa"
+      },
+      "metrics": {
+        "completed": false,
+        "fault": "Thread fully withdrawn",
+        "steps": 116400,
+        "saved_states": 583,
+        "exposed_samples": 947669,
+        "min_saved_surface_gap_mm": 0.07731650345845179,
+        "min_saved_self_gap_mm": -0.048818260805949594,
+        "min_substep_candidate_gap_mm": -0.05992007371186109,
+        "peak_local_abs_strain": 0.1041212263061142,
+        "max_material_balance_error_m": 1.0685896612017132e-15,
+        "pad_projection_count": 3793576,
+        "release_verified": true,
+        "events": [
+          {
+            "time_s": 0.0,
+            "gap_mm": [
+              9.017183903289407,
+              9.213865884219564,
+              9.520951859340043
+            ],
+            "channel_mN": 0.0,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 3.6,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.273097117153521,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 9.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 1.1316956853601745,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 5,
+            "crossing_sides": [
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 15.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 1.3634622584567693,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 7,
+            "crossing_sides": [
+              1,
+              -1
+            ]
+          },
+          {
+            "time_s": 16.5,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6890247527442956
+            ],
+            "channel_mN": 0.7809491095521492,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 5,
+            "crossing_sides": [
+              1
+            ]
+          },
+          {
+            "time_s": 17.46,
+            "gap_mm": [
+              5.458978343870881,
+              3.027749176934975,
+              5.5341191331552135
+            ],
+            "channel_mN": 1.653895545512114,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 5,
+            "crossing_sides": []
+          }
+        ]
+      }
+    },
+    "ideal": {
+      "source": {
+        "simulated": true,
+        "mode": "post_puncture_feeders",
+        "dt_s": 0.00015,
+        "stride": 200,
+        "scene_sha256": "9bcdda8442eb8319fb04ef99fcbeec82403918fe52d58901c1ffcd1303787d3f",
+        "s7_result_sha256": null,
+        "params": {
+          "turn": -3.0,
+          "mu": 0.4,
+          "pull_n": 0.004,
+          "drag_n": 0.00078,
+          "iterations": 36,
+          "external_n": 0.0
+        },
+        "planned_frames": 590,
+        "complete": true,
+        "last_complete_step": 118000,
+        "runtime_s": 31.059718639000494,
+        "state_sha256": "8f8c29e128a368e326d07eeb7c526791ea2b1b5bed22dada02f33974b9efd9b7"
+      },
+      "metrics": {
+        "completed": true,
+        "fault": null,
+        "steps": 118000,
+        "saved_states": 591,
+        "exposed_samples": 979743,
+        "min_saved_surface_gap_mm": 0.07388754753891405,
+        "min_saved_self_gap_mm": 0.033830332248999354,
+        "min_substep_candidate_gap_mm": 0.018883600057680604,
+        "peak_local_abs_strain": 0.12056432431176933,
+        "max_material_balance_error_m": 6.800116025829084e-16,
+        "pad_projection_count": 3935847,
+        "release_verified": true,
+        "events": [
+          {
+            "time_s": 0.0,
+            "gap_mm": [
+              9.066614304066325,
+              9.273396482322005,
+              9.5236827767762
+            ],
+            "channel_mN": 0.0,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 3.6,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 3.2730894999958293,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 0,
+            "crossing_sides": []
+          },
+          {
+            "time_s": 9.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 1.0754593626898012,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 5,
+            "crossing_sides": [
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 15.3,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6499999999999996
+            ],
+            "channel_mN": 4.939220196023234,
+            "free": [
+              false,
+              false
+            ],
+            "contact_pairs": 16,
+            "crossing_sides": [
+              -1,
+              1,
+              1,
+              1,
+              -1,
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 16.5,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6599984673149317
+            ],
+            "channel_mN": 0.7805174910947477,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 12,
+            "crossing_sides": [
+              -1,
+              1,
+              1,
+              1,
+              -1,
+              1,
+              1,
+              1,
+              -1,
+              1
+            ]
+          },
+          {
+            "time_s": 17.7,
+            "gap_mm": [
+              0.6499999999999996,
+              0.6499999999999996,
+              0.6609934444826212
+            ],
+            "channel_mN": 0.7801850146582412,
+            "free": [
+              true,
+              true
+            ],
+            "contact_pairs": 14,
+            "crossing_sides": [
+              -1,
+              1,
+              1,
+              1,
+              -1,
+              1,
+              1,
+              1,
+              -1,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
