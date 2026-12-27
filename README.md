@@ -1,5 +1,7 @@
 # AutoStitch-Sim · Windows / Ubuntu 离线双臂工作台
 
+> **关联实机项目与研究主页**：分体式模块化腔镜手术机器人实机搭建与缝合展示见 [`modular-dual-arm-laparoscopic-surgical-robot`](https://github.com/Krist21a/modular-dual-arm-laparoscopic-surgical-robot)；更多机器人交互研究见 [krist21a.github.io](https://krist21a.github.io/?lang=zh)。
+
 ## 三针连续收紧实验
 
 在工作副本运行 `python run.py s7-s8 --view close`，按 Enter 启动。三针结束后沿用同一根线，由两把 420006 分别夹住两端，尝试绕钳、对拉和松手。独立的 `s8` 仍提供原送线夹对照。[连续实验、载荷协议与失败记录](docs/CONTINUOUS.md) 中区分机械臂绕行、缝线成环和松手后的保持效果。
