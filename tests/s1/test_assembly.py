@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from simulation.backend import Backend, init, logical, raw
-from simulation.sources import ROOT, B
+from simulation.sources import PORTABLE, ROOT, B
 
 
 @pytest.fixture(scope="module")
@@ -28,6 +28,9 @@ def bbox(b, s, name):
     return np.r_[v.min(0), v.max(0)]
 
 
+@pytest.mark.skipif(
+    PORTABLE, reason="Independent comparison requires the original source bundle"
+)
 def test_cad(b):
     with (B / "reports/assembly_crosscheck.csv").open(encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
@@ -61,6 +64,7 @@ def test_sweep(b):
     assert b.distance()[0] >= 0.001
     assert np.allclose(logical(raw(init())), init())
     out = ROOT / "runs/s1" / f"sweep-{time.time_ns()}.jsonl"
+    out.parent.mkdir(exist_ok=True, parents=True)
     with out.open("w") as f:
         for k, s in enumerate("LR"):
             b.reset()

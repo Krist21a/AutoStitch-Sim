@@ -3,9 +3,12 @@ import json
 import pytest
 
 from simulation.smoke import XML, mj, np
-from simulation.sources import RAW, ROOT, B, asset, baseline, records, sha
+from simulation.sources import PORTABLE, RAW, ROOT, B, asset, baseline, records, sha
 
 
+@pytest.mark.skipif(
+    PORTABLE, reason="Independent comparison requires the original source bundle"
+)
 def test_layout():
     assert not (RAW / "reference/quarantine").exists()
     for r in records:
@@ -31,6 +34,9 @@ def test_model():
     assert np.isclose(d.time, 100 * m.opt.timestep)
 
 
+@pytest.mark.skipif(
+    PORTABLE, reason="Independent comparison requires the original source bundle"
+)
 def test_mesh():
     actual = json.loads((ROOT / "runs/s0/verify_assets.json").read_text())
     ref = json.loads((B / "reports/mesh_validation.json").read_text())

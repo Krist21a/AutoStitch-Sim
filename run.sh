@@ -6,6 +6,15 @@ export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 mode=${1:-s1}
 if (( $# )); then shift; fi
 case "$mode" in
+  review|full-demo|s8-demo|demo|demo-left|demo-original) ;;
+  s[0-9]*)
+    if [[ ! -x .venv/bin/python ]]; then
+      echo "Run bash setup.sh first. For offline playback open review/index.html." >&2
+      exit 1
+    fi
+    ;;
+esac
+case "$mode" in
   s0) exec .venv/bin/python -m simulation.smoke --viewer "$@" ;;
   s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/installed.yaml "$@" ;;
   s2) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml "$@" ;;
@@ -18,18 +27,18 @@ case "$mode" in
   s7-left) exec .venv/bin/python -m teleoperation.suture_left --config configs/installed.yaml --view stereo "$@" ;;
   s7-original) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view stereo "$@" ;;
   s8) exec .venv/bin/python -m teleoperation.tie "$@" ;;
-  review) exec xdg-open "$(realpath runs/installed/index.html)" ;;
-  full-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S7 + S8" -i "${1:-runs/installed/full.mp4}" ;;
-  s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-runs/installed/tie/demo.mp4}" ;;
+  review) exec xdg-open "$(realpath review/index.html)" ;;
+  full-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S7 + S8" -i "${1:-review/full.mp4}" ;;
+  s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-review/tie/demo.mp4}" ;;
   demo|demo-left|demo-original)
     case "$mode" in
-      demo) dir=runs/installed/right ;;
-      demo-left) dir=runs/installed/left ;;
+      demo) dir=review/right ;;
+      demo-left) dir=review/left ;;
       demo-original) dir=runs/s7 ;;
     esac
     film="${1:-$dir/demo.mp4}"
     if [[ ! -f "$film" ]]; then
-      echo "No local S7 review found. Run ./run.sh s7 or see docs/INSTALLED.md to export a review." >&2
+      echo "No S7 review found. Run ./run.sh s7 or see docs/INSTALLED.md to export a review." >&2
       exit 1
     fi
     exec ffplay -hide_banner -loglevel error -autoexit -window_title 'AutoStitch | S7 simulation review 4x' -i "$(realpath "$film")"

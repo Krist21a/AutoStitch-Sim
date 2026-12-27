@@ -8,7 +8,7 @@
 | `./run.sh full-demo` | 看三针、试验切换说明、拉紧和绕线。前段按仿真时钟 4 倍速，后段原速 |
 | `./run.sh demo` | 看 UR5e 从内镜右侧穿针的三针记录 |
 | `./run.sh demo-left` | 看 UR5 从内镜左侧穿针的对照记录 |
-| `./run.sh s1` | 从缝合垫一侧看整机，F1 返回整机。标注图在 `runs/installed/installation.png` |
+| `./run.sh s1` | 从缝合垫一侧看整机，F1 返回整机。标注图在 [review/installation.png](../review/installation.png) |
 | `./run.sh s2`、`./run.sh s25` | 双臂固定 RCM 调试，近景或原始双目 |
 | `./run.sh s7`、`./run.sh s7-left` | 右手穿针、左手穿针。Enter 启动或停止自动动作，可加 `--auto` 在窗口获焦后运行 |
 | `./run.sh s8` | 从本机的右手三针记录单独做线端试验。按 Enter 开始，T 切换外载后复位，N 单步 |
@@ -33,9 +33,45 @@ S7 按住 F 推进，松开制动。空格暂停，R 重新预装针，Esc 退�
 - S7 的切口垫使用原场景高度场。S8 单独初始化在假定卸针、两端由理想送线夹接管的状态，传递过孔位置，重新离散自由端及跨针段。两段不是连续的材料状态。S8 采用 21 个横截面的降阶弹性垫、线材接触与摩擦，先拉紧、两次绕线、对拉、松手。没有锁死结点。切口宽度在指定高度计算，0.65 mm 是模型限位。没有验证双臂自行抓线、结型和长期保持，也没有实物精度结论。[S8 模型](S8.md)
 - 独立验收从日志重算所有针尖和针尾过面时刻、关节积分、夹持载荷和双目标记残差。按原始双目投影逐周期比较两臂钳尖和腕部，另做每种持针方向 24 张分割图检查。每 16 周期和末帧保存一次实际线坐标，逐帧复算非相邻线段距离，沿线最多每 0.05 mm 检查中心和两圈半径采样。子步另记接触代理间隙，正间隙统计截至 0.05 mm。未做全网格连续碰撞检测。检验只覆盖外露自由段，孔口导向和指定通道另算。
 
-## 本机复算
+## 换机复核
 
-视频、状态和图像只保存在本机。现有记录位于 `runs/installed`。用 `xdg-open runs/installed/right/review.html` 可按针和动作跳转并复核控制输入，替换为 `left` 可复核反向任务。新试验请用新目录。
+从私有仓库完整克隆或解压 ZIP，保留目录结构。离线入口为 `review/index.html`。默认双目中，右侧 UR5e 进针，左侧 UR5 拔针。整机图朝向底座，左右相反。外部视频复用每 16 个控制周期的仿真状态和末帧，用模型重绘整机与垫面近景。仅整机视角按基座所属链着色。逐针页面保留双目原图和时间索引。页面加入了视角切换，文件哈希见 `review/manifest.json`。原导出页面的哈希仍在历史试验报告中。
+
+装有 uv 或 CPython 3.11 和 venv 的 Ubuntu 桌面上运行 `bash setup.sh`。脚本在仓库内建立 `.venv`，按 `requirements.lock` 安装依赖，检查资源并推进到首次双目曝光。Ubuntu 如缺少系统库，可安装 `libgl1 libglfw3 libegl1 libx11-6 fontconfig fonts-noto-cjk xdg-utils ffmpeg`。使用显卡对应的 OpenGL 驱动。在 ZIP 内直接打开 HTML 会丢失相邻媒体文件，请先完整解压。
+
+```bash
+bash run.sh s1
+bash run.sh s7
+bash run.sh s7-left
+bash run.sh s8
+```
+
+每次运行一个窗口。S8 独立启动默认使用随场景保存的 12 个过孔位置。完成自己的 S7 后按 K 可切换到本次过孔位置。两者均假定送线夹接手，无法说明双臂已实现自动打结。原始开发资料在场时默认使用开发路径。要在开发机复核换机模式，先运行 `export AUTOSTITCH_PORTABLE=1`。
+
+无需原包即可从仓库根目录重新验收。首次 Numba 编译会较慢。无桌面重算使用支持 EGL 的显卡驱动。复算只写本机新目录，原始仿真记录未随仓库分发。
+
+```bash
+set -e
+export OPENBLAS_NUM_THREADS=1 AUTOSTITCH_PORTABLE=1
+.venv/bin/python -m pytest -q -rs tests
+out="runs/portable-$(date +%Y%m%d-%H%M%S)"
+for hand in right left; do
+    flags=(--installed)
+    if [[ "$hand" == left ]]; then flags+=(--left-drive); fi
+    MUJOCO_GL=egl .venv/bin/python -m evaluation.suture --out "$out/$hand" "${flags[@]}"
+    for check in suture_audit thread_audit handedness; do
+        MUJOCO_GL=egl .venv/bin/python -m "evaluation.$check" "$out/$hand"
+    done
+done
+.venv/bin/python -m evaluation.tie "$out/tie" --from-run "$out/right"
+.venv/bin/python -m evaluation.tie_audit "$out/tie"
+```
+
+缺少原始资料时，6 项原始 CAD、场景或库存对照测试明确跳过。X11 窗口测试另需 `xdotool` 和 `xwd`，可用 `AUTOSTITCH_TEST_X11=1` 启用。静态媒体完整性可用 `python3 -m evaluation.portable_review review` 单独检查。
+
+## 原包开发机复算
+
+以下步骤需要本地原包和非隔离展开目录。原机记录保存在 `runs/installed`，新试验请用新目录。汇总和外载对照页另需相应的外载及滑脱试验记录。
 
 ```bash
 out="runs/replication/$(date +%Y%m%d-%H%M%S)"

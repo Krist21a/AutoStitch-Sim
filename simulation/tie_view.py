@@ -5,7 +5,7 @@ from OpenGL import GL as gl
 from numba import njit
 from .closure import BRIDGES, SEAT, basis, local, ground, material_x
 from .tie import N, RADIUS
-from .sources import asset, CAM
+from .sources import camera_rows
 
 
 def eye_matrix(row):
@@ -141,7 +141,7 @@ class Patch:
         self.lip = b.lip
         self.y0 = b.h[5, 1]
         self.grid = b.grid
-        self.cameras = np.loadtxt(asset(CAM), delimiter=",")
+        self.cameras = camera_rows()
         self.x = np.r_[
             np.arange(-0.039, -0.014, 0.00025),
             np.arange(-0.014, 0.014, 0.0001),

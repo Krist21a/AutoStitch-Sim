@@ -12,7 +12,7 @@ from simulation.closure import (
     step_lips,
 )
 from simulation.filament import contact, nearest
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 from simulation.tie import DT, N, RADIUS, Tie
 from simulation.tie_view import eye_matrix
 
@@ -78,7 +78,7 @@ def test_material_exchange_and_free_ends():
 
 def test_both_eyes_use_the_scene_axes():
     pts = holes_from_run()
-    for row in np.loadtxt(asset(CAM), delimiter=","):
+    for row in camera_rows():
         w, h, fov = row[:3]
         view = eye_matrix(row)
         eye = pts @ view[:3, :3].T + view[:3, 3]

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from numba import njit
 
-from .sources import SCENE, asset, sha
+from .sources import SCENE, input_sha
 from .wound import STEP, XY, height, rows
 
 # Two opposite lips per mode, zero displacement at the ends of the patch.
@@ -31,8 +31,8 @@ def holes_from_run(folder=None):
     result = json.loads((path / "result.json").read_text())
     if not (
         meta["simulated"]
-        and meta["scene"] == sha(asset(SCENE))
-        and meta["baseline"] == sha(asset("calibration/scene_reference.json"))
+        and meta["scene"] == input_sha(SCENE)
+        and meta["baseline"] == input_sha("calibration/scene_reference.json")
         and report["passed"]
         and result["phase"] == "Done"
         and result["cycles"] == 3

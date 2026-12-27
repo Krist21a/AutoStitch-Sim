@@ -15,7 +15,7 @@ from perception.frame import capture
 from perception.render import Rig
 from simulation.mounts import CONFIGS, INSTALLED, REFERENCE
 from simulation.needle import geometry
-from simulation.sources import CAM, ROOT, SCENE, asset, sha
+from simulation.sources import CAM, ROOT, SCENE, sha, input_sha
 from simulation.suture import LeftDriveBench, PadBench
 from simulation.wound import endpoints
 from teleoperation.suture import RunningSuture
@@ -47,9 +47,9 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
         dynamic_thread=b.thread is not None,
         sites=b.sites,
         fit_disk=ctrl.vision.fit_disk,
-        scene=sha(asset(SCENE)),
-        eyes=sha(asset(CAM)),
-        baseline=sha(asset("calibration/scene_reference.json")),
+        scene=input_sha(SCENE),
+        eyes=input_sha(CAM),
+        baseline=input_sha("calibration/scene_reference.json"),
         source=source,
         mujoco=mujoco.__version__,
         speed=speed,

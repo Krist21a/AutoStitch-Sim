@@ -14,7 +14,7 @@ from perception.stereo import Stereo
 from simulation.backend import raw
 from simulation.needle import geometry
 from simulation.pad_plan import START
-from simulation.sources import CAM, SCENE, asset, baseline, sha
+from simulation.sources import CAM, SCENE, baseline, camera_rows, input_sha
 from simulation.wound import height, rows
 
 
@@ -63,9 +63,9 @@ def audit(folder):
 
     check(
         setup["simulated"]
-        and setup["scene"] == sha(asset(SCENE))
-        and setup["eyes"] == sha(asset(CAM))
-        and setup["baseline"] == sha(asset("calibration/scene_reference.json")),
+        and setup["scene"] == input_sha(SCENE)
+        and setup["eyes"] == input_sha(CAM)
+        and setup["baseline"] == input_sha("calibration/scene_reference.json"),
         "scene",
     )
     origins = rows()
@@ -135,7 +135,7 @@ def audit(folder):
     check(len(ti) == len(ei) == 4 * n, "crossing count")
     summaries = []
     camera = Stereo(
-        np.loadtxt(asset(CAM), delimiter=","),
+        camera_rows(),
         geometry()[2],
         fit_disk=setup.get("fit_disk", False),
     )

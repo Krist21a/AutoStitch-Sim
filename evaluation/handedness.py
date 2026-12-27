@@ -10,7 +10,7 @@ import numpy as np
 from evaluation.scope import project
 from evaluation.suture_setup import Setup
 from simulation.backend import Backend
-from simulation.sources import CAM, asset, baseline
+from simulation.sources import baseline, camera_rows
 from simulation.views import (
     VIEWS,
     camera,
@@ -42,7 +42,7 @@ def verify(folder):
             == k + "_" + model + "_base"
         ):
             raise ValueError("Hand / model / scene binding changed")
-    matrices = np.loadtxt(asset(CAM), delimiter=",")
+    matrices = camera_rows()
     groups = [
         [
             b.m.geom(side + name).id

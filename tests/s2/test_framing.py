@@ -5,7 +5,7 @@ import pytest
 
 from evaluation.scope import project
 from simulation.backend import Backend, init
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 from simulation.visibility import JawVisibility
 from teleoperation.debug import Teleop
 
@@ -20,7 +20,7 @@ def test_tip_visibility(bench):
     b.reset()
     view = JawVisibility(b)
     uv, hits = view.measure(b)
-    rows = np.loadtxt(asset(CAM), delimiter=",")
+    rows = camera_rows()
     for i, row in enumerate(rows):
         np.testing.assert_allclose(uv[i], project(row, view.points(b)), atol=1e-6)
     assert (hits[1, 2:] == -2).all()  # Right tool outside right eye at reset.

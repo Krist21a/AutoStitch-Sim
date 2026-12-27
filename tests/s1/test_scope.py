@@ -6,8 +6,13 @@ import pytest
 
 from simulation.backend import Backend
 from simulation.scene_geometry import EYES, SUPPORT, Scene
-from simulation.sources import CAM, SCENE, asset
+from simulation.sources import PORTABLE, CAM, SCENE, asset
 from simulation.views import VIEWS, camera, optics, options, viewport
+
+
+pytestmark = pytest.mark.skipif(
+    PORTABLE, reason="Independent comparison requires the original source bundle"
+)
 
 
 @pytest.fixture(scope="module")

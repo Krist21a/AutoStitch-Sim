@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation
 
 from perception.stereo import Stereo, TrackingLost
 from simulation.needle import geometry
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 
 
 def score(rig, path, record):
@@ -53,7 +53,7 @@ def stats(records):
 
 def run(dirs, out):
     out.mkdir(parents=True, exist_ok=False)
-    rig = Stereo(np.loadtxt(asset(CAM), delimiter=","), geometry()[2])
+    rig = Stereo(camera_rows(), geometry()[2])
     all_rows = []
     with (out / "observations.jsonl").open("x") as f:
         for d in dirs:

@@ -1,0 +1,91 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>AutoStitch · 三针仿真复核</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0 auto;max-width:1580px;background:#0c1721;color:#edf5fa;font:16px/1.55 system-ui,sans-serif;padding:1.7vw}
+header,nav {display:flex;align-items:center;flex-wrap:wrap;gap:.8em}
+header {border-bottom:1px solid #344755;justify-content:space-between;margin-bottom:1.4em}
+h1 {font-size:1.4rem;margin:.25em 0 .85em}
+h2 {font-size:1.07rem;margin:0 0 .38em;color:#7ce5d4}
+main {display:grid;grid-template-columns:minmax(0,2.55fr) minmax(270px,1fr);gap:1.6em}
+article {border-top:1px solid #344755;padding:1em 0 .2em}
+article:first-child {border:0;padding-top:0}
+p,footer,header span {color:#b4c8d8;font-size:.91rem}
+footer {border-top:1px solid #344755;margin-top:1em;padding-top:1em}
+video {display:block;width:100%;aspect-ratio:16/9;background:#101e2a;margin:0 0 1em}
+button {cursor:pointer;border:1px solid #3c5568;background:#192e3e;color:#e5f1fc;font:inherit;font-size:.91rem;border-radius:.45em;padding:.35em .72em;margin:.22em 0}
+button.current,button:hover,button:focus {border-color:#7ce5d4;background:#153e43;color:#9cfcec}
+details {padding-top:.85em;border-top:1px solid #344755}
+summary,a {cursor:pointer;color:#7ce5d4}
+select {background:#1a3040;color:#eef6ff;font:inherit;font-size:.91em;padding:.5em;max-width:100%;border:1px solid #456177}
+img {display:block;width:100%;height:auto;margin-top:1em}
+dl {display:grid;grid-template-columns:auto auto;align-items:baseline;margin:.6em 0;font-size:.9rem}
+dt {color:#b4c8d8}
+dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:550}
+@media(max-width:970px){main{display:block} body{padding:16px}}
+</style>
+<header><h1>AutoStitch　连续三针</h1><span>MuJoCo 离线仿真　/　器械与原场景缝合垫</span></header>
+
+<nav>
+<a href="../index.html">返回总览</a>
+<button id="switch" aria-pressed="false">切换到整机与近景</button>
+<a href="ownership.png">夹持与双目对照</a>
+<a href="external.mp4">单独播放整机视频</a>
+</nav>
+<main><section><video preload="auto" controls playsinline src="./demo.mp4"></video>
+<nav>仿真播放速度 <button data-speed=".25">1×</button><button data-speed=".5">2×</button><button data-speed="1" class="current">4×</button>
+<button id="back">上一帧</button><button id="next">下一帧</button></nav>
+<p>点击动作可跳转。视频内的 4× 为原始导出倍率，末帧保留两秒。左右眼按传感器原始方向并排显示。每只眼中，左侧为 UR5，右侧为 UR5e。右手控制的 UR5e 进针，左手控制的 UR5 接针引线、交回。</p>
+<p>红色标记为针尖，紫色标记为针尾。每臂显示两片钳叶的虚拟载荷。针尖到目标取每针首次与末次对准的仿真几何距离。穿越点以规划圆弧与垫面的交点为参照，针尾以针尖实际穿越位置为参照。</p>
+<details><summary>查看视觉伺服实际使用的双目图像</summary>
+<p>按曝光时刻排列，左眼在左、右眼在右。残差为估计针位姿相对目标的最大标记点距离。点击图片可查看原图。</p>
+<select aria-label="双目曝光时刻"><option value="./00009-stereo.png">第 1 针 · 进针　0.10 s　4 个色标　残差 2.707 mm　重投影 0.10 px</option><option value="./00145-stereo.png">第 1 针 · 进针　1.46 s　4 个色标　残差 0.804 mm　重投影 0.09 px</option><option value="./00245-stereo.png">第 1 针 · 进针　2.46 s　4 个色标　残差 0.274 mm　重投影 0.10 px</option><option value="./06166-stereo.png">第 1 针 · 回交　61.67 s　5 个色标　残差 0.283 mm　重投影 0.17 px</option><option value="./06236-stereo.png">第 1 针 · 回交　62.37 s　5 个色标　残差 0.089 mm　重投影 0.07 px</option><option value="./09388-stereo.png">第 2 针 · 进针　93.89 s　4 个色标　残差 2.122 mm　重投影 0.12 px</option><option value="./09522-stereo.png">第 2 针 · 进针　95.23 s　4 个色标　残差 0.488 mm　重投影 0.09 px</option><option value="./09608-stereo.png">第 2 针 · 进针　96.09 s　4 个色标　残差 0.150 mm　重投影 0.12 px</option><option value="./15513-stereo.png">第 2 针 · 回交　155.14 s　5 个色标　残差 0.178 mm　重投影 0.10 px</option><option value="./15570-stereo.png">第 2 针 · 回交　155.71 s　5 个色标　残差 0.074 mm　重投影 0.14 px</option><option value="./18715-stereo.png">第 3 针 · 进针　187.16 s　4 个色标　残差 2.176 mm　重投影 0.08 px</option><option value="./18850-stereo.png">第 3 针 · 进针　188.51 s　4 个色标　残差 0.544 mm　重投影 0.11 px</option><option value="./18939-stereo.png">第 3 针 · 进针　189.40 s　4 个色标　残差 0.079 mm　重投影 0.12 px</option><option value="./24842-stereo.png">第 3 针 · 回交　248.43 s　5 个色标　残差 0.232 mm　重投影 0.10 px</option><option value="./24907-stereo.png">第 3 针 · 回交　249.08 s　5 个色标　残差 0.055 mm　重投影 0.10 px</option></select>
+<a id="raw" target="_blank" rel="noopener"><img alt="同一时刻的双目观测"></a></details>
+</section><aside><article><h2>第 1 针</h2><div><button data-t="0.000">视觉对准</button> <button data-t="0.615">右手进针</button> <button data-t="5.415">左手接针</button> <button data-t="8.123">出针引线</button> <button data-t="15.393">交回对准</button> <button data-t="17.010">右手接回</button> <button data-t="19.448">右手复位</button></div>
+        <dl><dt>针尖到目标</dt><dd>2.652 → 0.288 mm</dd>
+        <dt>穿越点最大偏差</dt><dd>0.176 mm</dd>
+        <dt>针尾过孔最大偏差</dt><dd>0.415 mm</dd></dl></article><article><h2>第 2 针</h2><div><button data-t="23.448">视觉对准</button> <button data-t="24.023">右手进针</button> <button data-t="28.825">左手接针</button> <button data-t="31.490">出针引线</button> <button data-t="38.760">交回对准</button> <button data-t="40.345">右手接回</button> <button data-t="42.770">右手复位</button></div>
+        <dl><dt>针尖到目标</dt><dd>2.110 → 0.137 mm</dd>
+        <dt>穿越点最大偏差</dt><dd>0.120 mm</dd>
+        <dt>针尾过孔最大偏差</dt><dd>0.285 mm</dd></dl></article><article><h2>第 3 针</h2><div><button data-t="46.765">视觉对准</button> <button data-t="47.350">右手进针</button> <button data-t="52.153">左手接针</button> <button data-t="54.800">出针引线</button> <button data-t="62.083">交回对准</button> <button data-t="63.688">右手接回</button> <button data-t="66.110">右手复位</button></div>
+        <dl><dt>针尖到目标</dt><dd>2.090 → 0.077 mm</dd>
+        <dt>穿越点最大偏差</dt><dd>0.086 mm</dd>
+        <dt>针尾过孔最大偏差</dt><dd>0.203 mm</dd></dl></article></aside></main>
+<footer>仅限本地仿真复核。使用彩色标记、场景几何和简化的材料与送线模型。此处未做拉紧闭合、打结或实物验证。</footer>
+<script>
+const v=document.querySelector("video"), actions=[...document.querySelectorAll("[data-t]")];
+const exposure=document.querySelector("select"), original=document.getElementById("raw");
+exposure.onchange=()=>{original.href=original.firstChild.src=exposure.value};
+exposure.onchange();
+for(const b of actions)b.onclick=()=>{v.currentTime=Number(b.dataset.t);v.play()};
+for(const b of document.querySelectorAll("[data-speed]"))b.onclick=()=>{
+  document.querySelectorAll("[data-speed]").forEach(c=>c.classList.toggle("current",c===b));
+  v.playbackRate=Number(b.dataset.speed);
+};
+for(const [id,step] of [["back",-1],["next",1]]) document.getElementById(id).onclick=()=>{
+ v.pause();v.currentTime=Math.max(0,v.currentTime+step/25)
+};
+v.ontimeupdate=()=>{
+ const now=actions.filter(a=>Number(a.dataset.t)<=v.currentTime+.02).pop();
+ actions.forEach(a=>a.classList.toggle("current",a===now))
+};
+
+const toggle = document.getElementById("switch");
+toggle.onclick = () => {
+  const time = v.currentTime, speed = v.playbackRate, playing = !v.paused;
+  const external = toggle.getAttribute("aria-pressed") !== "true";
+  toggle.disabled = true;
+  v.pause();
+  v.onloadedmetadata = () => {
+    v.currentTime = time;
+    v.playbackRate = speed;
+    toggle.setAttribute("aria-pressed", String(external));
+    toggle.textContent = external ? "切换到原始双目" : "切换到整机与近景";
+    toggle.disabled = false;
+    if (playing) v.play();
+  };
+  v.src = external ? "external.mp4" : "demo.mp4";
+};
+</script></html>

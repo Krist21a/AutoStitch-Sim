@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation
 
 from .build import node, vec
 from .scene_geometry import Scene
-from .sources import ROOT, SCENE, asset
+from .sources import PORTABLE, ROOT, SCENE, asset
 
 CONFIG = ROOT / "configs/needle.yaml"
 RACK_R = Rotation.from_euler("z", np.pi / 2).as_matrix()
@@ -19,6 +19,10 @@ PADS = ("L1", "L2", "R1", "R2")
 
 @lru_cache(None)
 def geometry():
+    if PORTABLE:
+        from .portable import arrays
+
+        return arrays("vertices", "faces", "markers")
     src = Scene(asset(SCENE).read_bytes())
     inv = np.linalg.inv(src.world("Needle"))
     markers = np.stack(

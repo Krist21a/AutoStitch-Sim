@@ -54,7 +54,7 @@ def font(size, bold):
     return ImageFont.truetype(path, size, index=2 if path.endswith(".ttc") else 0)
 
 
-def panel(left_eye, right_eye, row, driver=1, sites=(0, 1)):
+def panel(left_eye, right_eye, row, driver=1, sites=(0, 1), external=False):
     """Chinese labels, simulation clock and sampled loads, no extrapolation."""
     page = Image.new("RGB", (1600, 900), "#101e2a")
     d = ImageDraw.Draw(page)
@@ -81,8 +81,17 @@ def panel(left_eye, right_eye, row, driver=1, sites=(0, 1)):
     text(596, 44, f"第 {num} / 3 针", 26, MINT, True)
     text(781, 44, label, 26, WHITE, True)
     text(1576, 44, "MuJoCo   /   离线仿真回放   ·   4×", 22, GRAY, False, "rm")
+    if external:
+        page.paste(left_eye, (24, 106))
+        page.paste(right_eye, (820, 106))
+        text(24, 83, "整机 F1     ·     左侧 UR5e  右手", 18, tints[1], True)
+        text(780, 83, "右侧 UR5  左手", 18, tints[0], True, "rm")
+        text(820, 83, "缝合垫近景     ·     外部视角", 18, WHITE, True)
+        text(1576, 83, "原始双目的视线与整机相对", 18, GRAY, False, "rm")
     # The sensor images have no painted labels, rotation, reflection or crop.
-    for x, picture, eye in ((24, left_eye, "左眼"), (820, right_eye, "右眼")):
+    for x, picture, eye in (
+        () if external else ((24, left_eye, "左眼"), (820, right_eye, "右眼"))
+    ):
         page.paste(picture.resize((756, 672), Image.Resampling.LANCZOS), (x, 106))
         text(x, 83, names[left], 18, tints[left], True)
         text(x + 378, 83, eye + "    /    原始方向", 18, GRAY, False, "mm")
@@ -127,7 +136,7 @@ def panel(left_eye, right_eye, row, driver=1, sites=(0, 1)):
     return page
 
 
-def render(folder, preview=False):
+def render(folder, preview=False, external=None):
     if not preview:
         status = json.loads((folder / "audit.json").read_text())
         if not status["passed"]:
@@ -140,7 +149,16 @@ def render(folder, preview=False):
     cam = camera(b, VIEWS["right"])
     eye = camera(b, VIEWS["left"])
     opt = options()
-    movie = folder / "demo.mp4"
+    size = (960, 1080)
+    if external:
+        from evaluation.ownership import trace_arms
+        from simulation.mounts import INSTALLED
+
+        if b.mounting != INSTALLED:
+            raise ValueError("External labels require the installed configuration")
+        eye, cam = (camera(b, VIEWS[name]) for name in ("bench", "close"))
+        size = (672, 756)
+    movie = external or folder / "demo.mp4"
     writer = None
     if not preview:
         writer = subprocess.Popen(
@@ -179,7 +197,7 @@ def render(folder, preview=False):
         )
     total = 0
     try:
-        with mj.Renderer(b.m, 960, 1080) as view, (folder / "steps.jsonl").open() as f:
+        with mj.Renderer(b.m, *size) as view, (folder / "steps.jsonl").open() as f:
             for i, line in enumerate(f):
                 if not line.endswith("\n"):
                     break
@@ -205,15 +223,22 @@ def render(folder, preview=False):
                 pair = []
                 for sensor in (eye, cam):
                     view.update_scene(b.d, camera=sensor, scene_option=opt)
+                    if external and sensor is cam:
+                        view.scene.flags[mj.mjtRndFlag.mjRND_SHADOW] = 0
+                    if external and sensor is eye:
+                        trace_arms(b.m, view.scene)
                     optics(b.m, sensor, view.scene)
                     pair.append(Image.fromarray(view.render()))
-                page = panel(*pair, row, b.driver, b.sites)
-                if (
+                page = panel(*pair, row, b.driver, b.sites, bool(external))
+                if not external and (
                     preview
                     or row["phase"] == "Done"
                     or i in (0, 1200, 2400, 4208, 7008)
                 ):
                     page.save(folder / f"review-{i}.png")
+                if external and preview:
+                    page.save(external)
+                    return
                 if writer:
                     writer.stdin.write(page.tobytes())
                     total += 1
@@ -234,5 +259,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--external", type=Path)
     args = parser.parse_args()
-    render(args.folder, args.preview)
+    render(args.folder, args.preview, args.external)

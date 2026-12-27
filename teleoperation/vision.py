@@ -5,7 +5,7 @@ import numpy as np
 from perception.stereo import Stereo, TrackingLost
 from simulation.inspect_robot import run
 from simulation.needle import RACK_R, geometry
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 from simulation.transfer import TransferBench
 
 from .transfer import Goal, Transfer
@@ -16,7 +16,7 @@ class VisualTransfer(Transfer):
     hint = "Hold F for RGB guided transfer"
 
     def reset(self):
-        self.vision = Stereo(np.loadtxt(asset(CAM), delimiter=","), geometry()[2])
+        self.vision = Stereo(camera_rows(), geometry()[2])
         self.pending = False
         self.observations = []
         self.sequence = -1

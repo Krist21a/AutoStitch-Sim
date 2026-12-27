@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from simulation.closure import holes_from_run
-from simulation.sources import SCENE, asset, sha
+from simulation.sources import SCENE, sha, input_sha
 from simulation.tie import DT, END, N, Tie
 
 STRIDE = 200
@@ -25,7 +25,7 @@ def record(folder, source, load, friction, turn=-3.0, iterations=36, cinch=0.001
         mode="post_puncture_feeders",
         dt_s=DT,
         stride=STRIDE,
-        scene_sha256=sha(asset(SCENE)),
+        scene_sha256=input_sha(SCENE),
         s7_result_sha256=sha(source / "result.json") if source else None,
         params=dict(
             zip(

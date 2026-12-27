@@ -16,7 +16,7 @@ from evaluation.run import actual
 from perception.frame import capture
 from perception.render import Rig
 from simulation.coupon import CouponBench
-from simulation.sources import CAM, ROOT, SCENE, asset, sha
+from simulation.sources import CAM, ROOT, SCENE, sha, input_sha
 from simulation.transfer import TransferBench
 from teleoperation.stitch import Mechanics, Stitch
 from teleoperation.transfer import Transfer
@@ -60,7 +60,7 @@ def run(args):
                 ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
             ).strip(),
             inputs={
-                name: sha(asset(name))
+                name: input_sha(name)
                 for name in (CAM, SCENE, "calibration/scene_reference.json")
             },
             source=sources,

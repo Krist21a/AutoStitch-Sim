@@ -13,8 +13,8 @@ from PIL import Image, ImageDraw
 
 from evaluation.suture_movie import GRAY, MINT, WHITE, font
 from evaluation.tie import STRIDE
-from simulation.closure import holes_from_run
-from simulation.sources import ROOT, sha
+from simulation.closure import holes_from_run, validate_holes
+from simulation.sources import PORTABLE, ROOT, sha
 from simulation.tie import DROP, DT, END, PULL, Tie
 from simulation.tie_view import Patch
 
@@ -286,6 +286,10 @@ def export_movie(window, folder, preview):
 
 
 def interactive(window, args, live=None):
+    if live is None and args.from_run is None and PORTABLE:
+        from simulation.portable import arrays
+
+        live = validate_holes(arrays("right_holes")[0], entry=0)
     holes = holes_from_run(args.from_run) if live is None else live
     load = args.stress
 
@@ -379,7 +383,9 @@ def interactive(window, args, live=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--from-run", type=Path, default=DEFAULT if DEFAULT.is_dir() else None
+        "--from-run",
+        type=Path,
+        default=DEFAULT if not PORTABLE and DEFAULT.is_dir() else None,
     )
     parser.add_argument("--export", type=Path)
     parser.add_argument("--preview", action="store_true")

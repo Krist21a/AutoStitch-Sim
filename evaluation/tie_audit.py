@@ -9,7 +9,7 @@ from simulation.closure import BRIDGES, ground, local, material_x
 from simulation.filament import nearest
 from simulation.tie import DT, N, RADIUS, DROP, PULL
 from simulation.wound import surface
-from simulation.sources import sha, asset, SCENE
+from simulation.sources import sha, SCENE, input_sha
 
 
 @njit(cache=True)
@@ -84,7 +84,7 @@ def audit(folder):
     setup = json.loads((folder / "setup.json").read_text())
     if (
         not setup["simulated"]
-        or setup["scene_sha256"] != sha(asset(SCENE))
+        or setup["scene_sha256"] != input_sha(SCENE)
         or setup["state_sha256"] != sha(folder / "state.npz")
     ):
         raise ValueError("State or source mismatch")

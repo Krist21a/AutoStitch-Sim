@@ -8,7 +8,7 @@ from scipy.spatial.transform import Rotation
 
 from .needle import geometry
 from .scene_geometry import Scene
-from .sources import SCENE, asset
+from .sources import PORTABLE, SCENE, asset
 
 
 # All working distances are metres. Rasterize the upper envelope of the actual
@@ -43,6 +43,10 @@ def _raster(triangles, xy, step):
 
 @lru_cache(None)
 def surface():
+    if PORTABLE:
+        from .portable import arrays
+
+        return arrays("surface", "wound")
     scene = Scene(asset(SCENE).read_bytes())
     name = "Phantom_contact_surface"
     (part,) = scene.parts(name)

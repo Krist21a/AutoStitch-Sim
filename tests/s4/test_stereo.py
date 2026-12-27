@@ -6,12 +6,12 @@ from evaluation.identification import trial
 from perception.interaction import Degenerate, align_normals, identify
 from perception.stereo import Stereo, TrackingLost
 from simulation.needle import geometry, settings
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 
 
 def test_perturbations_and_occlusion():
     rng = np.random.default_rng(260909)
-    stereo = Stereo(np.loadtxt(asset(CAM), delimiter=","), geometry()[2])
+    stereo = Stereo(camera_rows(), geometry()[2])
     for _ in range(25):
         r = Rotation.from_rotvec(rng.uniform(-0.3, 0.3, 3)).as_matrix()
         pts = (

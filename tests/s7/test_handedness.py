@@ -2,7 +2,7 @@
 
 import numpy as np
 import mujoco as mj
-from simulation.sources import baseline, CAM, asset
+from simulation.sources import baseline, camera_rows
 from simulation.views import (
     camera,
     optics,
@@ -36,9 +36,7 @@ def test_stereo_uses_native_sensors_and_unchanged_arm_bindings():
             and spec["scene_id"] == side + "_" + model + "_base"
         )
         assert b.contacts[k] == (side == "R")
-    for g, name, m in zip(
-        scene.camera, EYES, np.loadtxt(asset(CAM), delimiter=","), strict=True
-    ):
+    for g, name, m in zip(scene.camera, EYES, camera_rows(), strict=True):
         d = b.d.camera(name)
         R = d.xmat.reshape(3, 3)
         np.testing.assert_allclose(g.forward, -R[:, 2], atol=1e-6)

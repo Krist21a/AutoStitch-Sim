@@ -8,7 +8,7 @@ import yaml
 
 from .build import OUT, generate
 from .mounts import REFERENCE, layout
-from .sources import ROOT, START, B, asset, sha
+from .sources import PORTABLE, ROOT, START, B, asset, sha
 from .sources import baseline as baseline
 
 
@@ -27,6 +27,10 @@ def logical(j):
 
 
 def init():
+    if PORTABLE:
+        from .portable import arrays
+
+        return arrays("reset_q")[0]
     # Redundancy adjustment for forearm clearance at unchanged TCP/ports.
     return np.array(
         [
@@ -73,21 +77,27 @@ class Backend:
         self.limits = np.array(
             [a["scene_jaw_joint_limits_min_max_speed"] for a in self.arm_specs.values()]
         )
-        key = hashlib.sha256(
-            (
-                str(cfg)
-                + sha(ROOT / "simulation/build.py")
-                + sha(ROOT / "simulation/mounts.py")
-                + sha(ROOT / "simulation/scene_geometry.py")
-                + sha(B / "SHA256SUMS")
-            ).encode()
-        ).hexdigest()
-        out = OUT if self.mounting == REFERENCE else OUT / self.mounting
-        stamp = out / "version"
-        if not stamp.exists() or stamp.read_text() != key:
-            generate(cfg, out)
-            stamp.write_text(key)
-        self.m = m = self.load_model(out / "bench.xml")
+        if PORTABLE:
+            from .portable import model_path
+
+            path = model_path(cfg)
+        else:
+            key = hashlib.sha256(
+                (
+                    str(cfg)
+                    + sha(ROOT / "simulation/build.py")
+                    + sha(ROOT / "simulation/mounts.py")
+                    + sha(ROOT / "simulation/scene_geometry.py")
+                    + sha(B / "SHA256SUMS")
+                ).encode()
+            ).hexdigest()
+            out = OUT if self.mounting == REFERENCE else OUT / self.mounting
+            stamp = out / "version"
+            if not stamp.exists() or stamp.read_text() != key:
+                generate(cfg, out)
+                stamp.write_text(key)
+            path = out / "bench.xml"
+        self.m = m = self.load_model(path)
         self.d = mj.MjData(m)
         self.index = np.array(
             [

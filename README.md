@@ -1,12 +1,31 @@
 # AutoStitch-Sim · Ubuntu 离线双臂工作台
 
+## 换电脑复核
+
+**只看演示**　登录有权限的 GitHub 账号，[下载完整 ZIP](https://github.com/Krist21a/AutoStitch-Sim/archive/refs/heads/main.zip)，解压整个目录，用 Chrome 或 Edge 打开 `review/index.html`。无需安装 Python、MuJoCo 或 Git LFS。选择一个逐针检查页面，点击动作或逐帧查看。可在同一时刻切换原始双目与整机近景。页面含两组各三针的录像、29 组双目曝光及送线夹试验。Ubuntu 也可运行 `bash run.sh review`。
+
+**运行仿真**　以下命令适用于 Ubuntu 桌面、可用的 OpenGL 驱动和已登录的 GitHub CLI。已解压 ZIP 时直接在仓库目录执行最后两行。安装脚本优先使用 [uv](https://docs.astral.sh/uv/) 获取 Python 3.11，也可使用本机带 venv 的 `python3.11`。首次安装依赖需要网络或本地缓存。
+
+```bash
+gh repo clone Krist21a/AutoStitch-Sim
+cd AutoStitch-Sim
+bash setup.sh
+bash run.sh s7
+```
+
+按 **Enter** 启动，**空格** 暂停，**F1** 整机，**F5** 垫面近景，**9** 原始双目。桌面需有 GLFW 所用的 OpenGL 和 X11 库。S8 中文标注需要 `fontconfig` 和 `fonts-noto-cjk`。命令行播放 MP4 需 `ffmpeg`。详见[换机检查与重算](docs/INSTALLED.md#换机复核)。
+
+**内部科研专用**　仓库含[精确派生场景及第三方许可](scene/README.md)。请保留私有访问限制。仿真不需要外接盘、真机、原始 CAD 或原始场景文件。
+
+## 操作入口
+
 **完整演示**　`./run.sh review` 打开本地复核页，含左右手版本、夹持对照图、过孔与外载曲线。`./run.sh full-demo` 先播放三针，再展示送线夹独立拉紧、绕线与松手的试验。前后两段沿用同一组过孔位置。详见[当前安装、接触模型和核验](docs/INSTALLED.md)。
 
-**看连续三针**　`./run.sh demo` 播放本机录制的 4 倍速仿真复核视频。按空格暂停，用方向键跳转。运行 `xdg-open runs/installed/right/review.html` 分针复看或检查双目原图。视频和原图只保存在本机。
+**看连续三针**　`./run.sh demo` 播放本机录制的 4 倍速仿真复核视频。按空格暂停，用方向键跳转。运行 `xdg-open review/right/review.html` 分针复看或检查双目原图。
 
 **操作仿真**　运行 `./run.sh s7`，窗口获得焦点后按 **Enter**。默认并排显示原始双目。在每只眼中，操作者右手控制的 UR5e 在画面右侧持针进针。左手控制的 UR5 从画面左侧接针引线，再把针交回右手。三次循环之间保持同一根针和同一条线。**F5** 操作者近景，**9** 双目，**F1** 整机，**R** 复位。先用默认速度。完成后按 **K** 可带入本次针尾经过的孔位，另行试验送线夹拉紧和绕线。反向持针用 `./run.sh s7-left`，仅看回放用 `./run.sh demo-left`。
 
-**看整机**　按 F1 从缝合垫朝底座看，左边 UR5e，右边 UR5。旧安装的复现入口为 `./run.sh s7-original`、`./run.sh demo-original`。[旧安装与准静态线模型记录](docs/S7.md)
+**看整机**　按 F1 从缝合垫朝底座看，左边 UR5e，右边 UR5。旧安装的复现入口为 `./run.sh s7-original`，旧录像入口 `./run.sh demo-original` 需本机旧记录。[旧安装与准静态线模型记录](docs/S7.md)
 
 **三针后的线材试验**　运行 `./run.sh s8` 后按 Enter。两端送线夹拉紧、绕线并松手。用 `./run.sh s8-demo` 看本机记录。[模型、外载试验及滑脱记录](docs/S8.md)。此阶段单独验证线材和垫面，尚未接入双臂换抓。
 
@@ -103,4 +122,4 @@ python -m evaluation.continuous
 
 仿真使用 two7 当前场景、独立官方 UR 模型、带壳装配和暂选 420006 双侧器械。视觉外壳、导轨与腕部为网格，碰撞使用单独的几何代理。台面、立柱、固定镜架和双目来自当前仿真场景。S0–S4 保留场景静态背景，S5 和 S6 使用新增的双层合成膜试件。S7 改用场景中的切口垫和自由针，换位版使用有质量、半径、摩擦和接触的离散线段，针道按仿真记录的实际过孔约束。器械接口、关节加速度和安全间距均为仿真假设。机械臂采用运动学积分。自由针、薄膜和线分别求解，质量、摩擦和传动未经实物辨识。硬件序号和安装位未确认。旧手眼、盘角、DH、TCP 和回差禁用。场景第十轴输出与工具 TCP 分开验证。
 
-本地只读包与非隔离展开目录由 AUTOSTITCH_BUNDLE 和 AUTOSTITCH_RAW 配置。默认读取 ~/research 下的副本。禁止上传资产、日志或连接机器人。项目不含硬件驱动。许可证见只读包 THIRD_PARTY_NOTICES.md。零件与控制检查详见 docs 中各阶段的结果说明。
+本地只读包与非隔离展开目录由 AUTOSTITCH_BUNDLE 和 AUTOSTITCH_RAW 配置。默认读取 ~/research 下的副本。新电脑无原包时自动使用仓库内的派生场景，可用 `AUTOSTITCH_PORTABLE=1` 强制使用。禁止上传原始资产、日志或连接机器人。项目不含硬件驱动。零件与控制检查详见 docs 中各阶段的结果说明。

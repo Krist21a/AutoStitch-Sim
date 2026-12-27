@@ -15,12 +15,12 @@ from perception.interaction import (
     project,
 )
 from simulation.needle import settings
-from simulation.sources import CAM, asset
+from simulation.sources import camera_rows
 
 
 def trial(seed, eye, sigma):
     rng = np.random.default_rng(seed)
-    row = np.loadtxt(asset(CAM), delimiter=",")[eye]
+    row = camera_rows()[eye]
     w, h, fov = row[:3]
     f = max(w, h) / (2 * np.tan(0.5 * fov))
     K = np.array([[f, 0, (w - 1) / 2], [0, f, (h - 1) / 2], [0, 0, 1.0]])

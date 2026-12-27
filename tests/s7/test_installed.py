@@ -13,7 +13,7 @@ from simulation.filament import nearest
 from simulation.mounts import CONFIGS, INSTALLED, REFERENCE, layout
 from simulation.pad_plan import START, needle_at
 from simulation.running_thread import RADIUS, REEL_LENGTH, SKIN, floor, tools
-from simulation.sources import CAM, asset, baseline
+from simulation.sources import baseline, camera_rows
 from simulation.suture import LeftDriveBench, PadBench
 from simulation.tie import Tie
 from simulation.visibility import JawVisibility
@@ -52,7 +52,7 @@ def test_installed(kind, driver):
         assert gap < 1e-7
     assert layout(REFERENCE)[0] == ref
     points = JawVisibility(b).points(b).reshape(2, 2, 3).mean(axis=1)
-    for matrix in np.loadtxt(asset(CAM), delimiter=","):
+    for matrix in camera_rows():
         uv = project(matrix, points)
         assert uv[0, 0] < uv[1, 0]
     before = b.line.copy()
