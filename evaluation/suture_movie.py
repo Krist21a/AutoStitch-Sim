@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -49,8 +50,18 @@ STRIDE = 16
 
 @lru_cache(None)
 def font(size, bold):
+    if os.name == "nt":
+        fonts = Path(os.environ["WINDIR"]) / "Fonts"
+        names = ("msyhbd.ttc", "msyh.ttc") if bold else ("msyh.ttc", "msyhbd.ttc")
+        for filename in (*names, "simhei.ttf", "simsun.ttc"):
+            path = fonts / filename
+            if path.is_file():
+                return ImageFont.truetype(str(path), size, index=0)
+        raise RuntimeError("Install Microsoft YaHei or Chinese supplemental fonts.")
     name = "Noto Sans CJK SC" + (":style=Bold" if bold else "")
-    path = subprocess.check_output(["fc-match", "-f", "%{file}", name], text=True)
+    path = subprocess.check_output(
+        ["fc-match", "-f", "%{file}", name], encoding="utf-8"
+    )
     return ImageFont.truetype(path, size, index=2 if path.endswith(".ttc") else 0)
 
 
@@ -138,11 +149,13 @@ def panel(left_eye, right_eye, row, driver=1, sites=(0, 1), external=False):
 
 def render(folder, preview=False, external=None):
     if not preview:
-        status = json.loads((folder / "audit.json").read_text())
+        status = json.loads((folder / "audit.json").read_text(encoding="utf-8"))
         if not status["passed"]:
             raise ValueError("Re-run audit before export")
-        if json.loads((folder / "setup.json").read_text()).get("dynamic_thread"):
-            thread = json.loads((folder / "thread.json").read_text())
+        if json.loads((folder / "setup.json").read_text(encoding="utf-8")).get(
+            "dynamic_thread"
+        ):
+            thread = json.loads((folder / "thread.json").read_text(encoding="utf-8"))
             if not thread["passed"] or thread["ticks"] != status["ticks"]:
                 raise ValueError("Unverified exterior contact")
     b = Setup(folder).bench()
@@ -197,7 +210,10 @@ def render(folder, preview=False, external=None):
         )
     total = 0
     try:
-        with mj.Renderer(b.m, *size) as view, (folder / "steps.jsonl").open() as f:
+        with (
+            mj.Renderer(b.m, *size) as view,
+            (folder / "steps.jsonl").open(encoding="utf-8") as f,
+        ):
             for i, line in enumerate(f):
                 if not line.endswith("\n"):
                     break

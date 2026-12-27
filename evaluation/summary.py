@@ -11,13 +11,13 @@ import numpy as np
 def summarize(root):
     samples = []
     for p in sorted(root.glob("worker-*.jsonl")):
-        for line in p.open():
+        for line in p.open(encoding="utf-8"):
             row = json.loads(line)
             row["worker"] = p.stem
             samples.append(row)
     result = {}
-    with (root / "metrics.csv").open("x") as f:
-        out = csv.writer(f)
+    with (root / "metrics.csv").open("x", encoding="utf-8", newline="\n") as f:
+        out = csv.writer(f, lineterminator="\n")
         out.writerow(["worker", "index", "group", "accepted", "reason", "metrics"])
         for row in samples:
             out.writerow(
@@ -55,7 +55,9 @@ def summarize(root):
                 worker=worst["worker"],
                 n=worst["n"],
             )
-    (root / "summary.json").write_text(json.dumps(result, indent=2))
+    (root / "summary.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8", newline="\n"
+    )
     return result
 
 

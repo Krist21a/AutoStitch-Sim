@@ -7,7 +7,7 @@ import numpy as np
 
 def summarize(path):
     frames = np.load(path / "frames.npy")
-    data = [json.loads(l) for l in (path / "events.jsonl").open()]
+    data = [json.loads(l) for l in (path / "events.jsonl").open(encoding="utf-8")]
     input_events = [row for row in data if "keys" in row]
     ticks = [row for row in data if "t" in row]
     sections = []

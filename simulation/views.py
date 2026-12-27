@@ -67,8 +67,12 @@ def camera(b, i):
         c.distance, c.azimuth, c.elevation = 0.064, 88, -42
         return c
     if i == 0 and b.mounting == INSTALLED:
-        c.lookat[:] = [0, -0.22, 0.60]
-        c.distance, c.azimuth, c.elevation = 1.66, 90, -12
+        if hasattr(b, "fixture"):
+            c.lookat[:] = [0, -0.235, 0.849]
+            c.distance, c.azimuth, c.elevation = 1.21, 90, -5
+        else:
+            c.lookat[:] = [0, -0.22, 0.60]
+            c.distance, c.azimuth, c.elevation = 1.66, 90, -12
         return c
     if i == 11:
         c.lookat[:] = [0, -0.245, 0.877]
@@ -130,7 +134,9 @@ def stereo(b, dst):
             clipping_m=b.m.cam_user[cid].tolist(),
         )
     (dst / "stereo.json").write_text(
-        json.dumps(dict(q=b.observe().tolist(), eyes=info), indent=2)
+        json.dumps(dict(q=b.observe().tolist(), eyes=info), indent=2),
+        encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -190,7 +196,7 @@ def snapshots(directory):
             if i in (4, 5, 6, 8, 9, 11, 12):
                 render.scene.flags[mj.mjtRndFlag.mjRND_SHADOW] = 0
             Image.fromarray(render.render()).save(dst / (n + ".png"))
-    (dst / "views.json").write_text(json.dumps(config))
+    (dst / "views.json").write_text(json.dumps(config), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

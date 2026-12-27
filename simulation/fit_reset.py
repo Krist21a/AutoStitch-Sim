@@ -8,7 +8,9 @@ from simulation.sources import START, asset
 def fit():
     b = Backend()
 
-    q0 = logical(np.loadtxt(asset(START), delimiter=",")[0].reshape(2, 11))
+    q0 = logical(
+        np.loadtxt(asset(START), delimiter=",", encoding="utf-8")[0].reshape(2, 11)
+    )
     q = q0.copy()
     for k, s in enumerate("LR"):
         target = b.d.site(s + "tcp").xpos.copy()

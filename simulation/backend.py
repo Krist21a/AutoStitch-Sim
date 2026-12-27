@@ -61,7 +61,9 @@ def init():
                 0.0,
             ],
         ]
-    ) + logical(np.loadtxt(asset(START), delimiter=",")[0].reshape(2, 11))
+    ) + logical(
+        np.loadtxt(asset(START), delimiter=",", encoding="utf-8")[0].reshape(2, 11)
+    )
 
 
 class Backend:
@@ -69,7 +71,7 @@ class Backend:
         return mj.MjModel.from_xml_path(str(path))
 
     def __init__(self, config="configs/bench.yaml"):
-        cfg = yaml.safe_load(Path(config).read_text())
+        cfg = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
         self.specs = cfg["arms"]
         self.cfg = cfg["provisional"]
         self.mounting = self.cfg["mounting"]
@@ -93,9 +95,9 @@ class Backend:
             ).hexdigest()
             out = OUT if self.mounting == REFERENCE else OUT / self.mounting
             stamp = out / "version"
-            if not stamp.exists() or stamp.read_text() != key:
+            if not stamp.exists() or stamp.read_text(encoding="utf-8") != key:
                 generate(cfg, out)
-                stamp.write_text(key)
+                stamp.write_text(key, encoding="utf-8", newline="\n")
             path = out / "bench.xml"
         self.m = m = self.load_model(path)
         self.d = mj.MjData(m)

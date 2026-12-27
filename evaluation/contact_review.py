@@ -9,8 +9,8 @@ import numpy as np
 
 
 def plot(folder, label):
-    audit = json.loads((folder / "audit.json").read_text())
-    cfg = json.loads((folder / "setup.json").read_text())
+    audit = json.loads((folder / "audit.json").read_text(encoding="utf-8"))
+    cfg = json.loads((folder / "setup.json").read_text(encoding="utf-8"))
     with np.load(folder / "state.npz") as z:
         ts = z["ticks"] * cfg["dt_s"]
         widths = z["gap"] * 1000
@@ -89,7 +89,7 @@ article{{padding:1em;background:#142839;border-radius:8px}}svg{{width:100%;fill:
 <p><em>第一针</em>　<span style="color:#7cb8ff">第二针</span>　<span style="color:#ffb672">第三针</span>　虚线为松手时刻，橙色阴影为外载时段。开口下限 0.65 mm 来自模型限位。</p>
 <section>{charts}</section>
 <p>这些数据只来自仿真。无外载时的短时闭合无法证明线结承载能力。外载曲线在停机处截止。</p></html>"""
-    (folder / "index.html").write_text(page)
+    (folder / "index.html").write_text(page, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

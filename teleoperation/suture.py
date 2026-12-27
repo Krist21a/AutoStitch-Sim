@@ -25,20 +25,28 @@ from .transfer import Goal
 from .vision import VisualTransfer
 
 
+def limit_carriage(servo, entry):
+    # The carriage hits its fixed guide before the bare slide joint's
+    # nominal upper stop. Give the existing joint brake that earlier stop
+    # so acceleration limits can be met before the distance damper binds.
+    # Keep the shared model limits and collision checks unchanged.
+    servo.limit = servo.limit.copy()
+    # The final command can be zero while the interpolated ramp is
+    # still carrying the previous slide speed. Reserve that last half
+    # tick of travel at maximum deceleration on the continuous bench.
+    reserve = 0.5 * servo.acc[6] * servo.dt**2 if getattr(servo.b, "finishing", False) else 0.0
+    servo.limit[6::11, 1] = np.minimum(servo.limit[6::11, 1], 0.154 - reserve)
+    if entry == 0:
+        servo.limit[6::11, 0] = np.maximum(servo.limit[6::11, 0], 0.005 + reserve)
+
+
 class RunningSuture(VisualTransfer):
     stage = "s7"
     hint = "F run | R drive > L draw > R return"
 
     def reset(self):
         super().reset()
-        # The carriage hits its fixed guide before the bare slide joint's
-        # nominal upper stop. Give the existing joint brake that earlier stop
-        # so acceleration limits can be met before the distance damper binds.
-        # Keep the shared model limits and collision checks unchanged.
-        self.c.limit = self.c.limit.copy()
-        self.c.limit[6::11, 1] = np.minimum(self.c.limit[6::11, 1], 0.154)
-        if self.b.entry == 0:
-            self.c.limit[6::11, 0] = np.maximum(self.c.limit[6::11, 0], 0.005)
+        limit_carriage(self.c, self.b.entry)
 
     def make_plan(self):
         self.vision.fit_disk = True
@@ -50,6 +58,7 @@ class RunningSuture(VisualTransfer):
         self.tracking = None
         self.corrections = 0
         self.elapsed = 0
+        self.profile = getattr(self.b, "fixture", {}).get("suture")
         sites = self.b.sites
         entry = self.b.entry
         d = self.driver = self.b.driver
@@ -85,7 +94,7 @@ class RunningSuture(VisualTransfer):
             other = 1 - k
             who = "LR"[k]
             before = "LR"[other]
-            t = grasp(sites[k], center, EXCHANGE, entry)
+            t = grasp(sites[k], center, EXCHANGE, entry, profile=self.profile)
             p[k] = shifted(t, -0.007 * t[:3, 2])
             add("Align " + who, before)
             p[k] = t
@@ -103,17 +112,17 @@ class RunningSuture(VisualTransfer):
                 retreat[2] = 0.0
             p[other] = shifted(t, retreat)
             add("Withdraw " + before, who)
-            p[other] = park(sites[other], o, entry)
+            p[other] = park(sites[other], o, entry, profile=self.profile)
             add("Clear " + before, who)
 
         for i, o in enumerate(self.b.rows):
             high = o + [0, 0, LIFT]
             if i:
-                p[r] = park(sites[r], o, entry)
-                p[d] = grasp(entry, o + [0, 0, 0.002], START, entry)
+                p[r] = park(sites[r], o, entry, profile=self.profile)
+                p[d] = grasp(entry, o + [0, 0, 0.002], START, entry, profile=self.profile)
                 add("Index " + D, D)
             shot("Aim " + D, d, o, START)
-            p[d] = grasp(entry, o, START, entry)
+            p[d] = grasp(entry, o, START, entry, profile=self.profile)
             arc("Drive " + D, d, o, EXCHANGE - START)
             take(r, o)
             arc("Draw " + R, r, o, END - EXCHANGE)
@@ -181,7 +190,7 @@ class RunningSuture(VisualTransfer):
             return
         fk = self.c.chains[k].state(self.b.observe()[k])[0]
         angle = START if k == self.driver else EXCHANGE
-        nominal = grasp(self.b.sites[k], goal[:3, 3], angle, self.b.entry)
+        nominal = grasp(self.b.sites[k], goal[:3, 3], angle, self.b.entry, profile=self.profile)
         predicted = fk @ np.linalg.inv(nominal) @ goal
         ids = obs.used
 

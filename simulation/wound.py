@@ -104,10 +104,19 @@ class Wound:
         self.fault = ""
         self.tension = 0.0
         self.max_depth = 0.0
+        self.tip_force = np.zeros(3)
+        self.tip_drag = 0.00085
+        self.tip_k = 2.0
+
+    def levels(self, points):
+        return height(points)
+
+    def normal_depth(self, point, depth):
+        return depth
 
     def step(self, pose, dt):
         ends = endpoints(pose)
-        depth = height(ends[:, :2]) - ends[:, 2]
+        depth = self.levels(ends[:, :2]) - ends[:, 2]
         self.max_depth = max(self.max_depth, depth[0])
         if self.last is not None:
             for k, events in enumerate((self.tip, self.tail)):
@@ -139,10 +148,13 @@ class Wound:
             forces = np.zeros((2, 3))
             if depth[0] > 0:
                 forces[0] = (
-                    -min(0.00085, 2.0 * depth[0])
+                    -min(
+                        self.tip_drag, self.tip_k * self.normal_depth(ends[0], depth[0])
+                    )
                     * v[0]
                     / max(0.0006, np.linalg.norm(v[0]))
                 )
+            self.tip_force[:] = forces[0]
             if self.tail:
                 u = self.tail[-1] - ends[1]
                 self.tension = min(0.0002, 0.008 * np.linalg.norm(u))

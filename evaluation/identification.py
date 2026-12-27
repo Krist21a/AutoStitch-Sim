@@ -79,7 +79,7 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     args.out.mkdir(exist_ok=False, parents=True)
-    with (args.out / "trials.jsonl").open("x") as f:
+    with (args.out / "trials.jsonl").open("x", encoding="utf-8", newline="\n") as f:
         for sigma in [0.0, 0.1, 0.35]:
             for eye in (0, 1):
                 for seed in range(260909, 260919):

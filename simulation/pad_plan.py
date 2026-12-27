@@ -25,17 +25,21 @@ def needle_at(o, theta, entry=1):
     return W
 
 
-def grasp(site, o, theta, entry=1):
+def grasp(site, o, theta, entry=1, *, profile=None):
     markers = geometry()[2]
     span = np.pi / 2 - np.arctan2(markers[-1, 1], markers[-1, 0])
     driving = site == entry
     sign = 1 if entry else -1
-    a = theta - span * (21.5 if driving else 2.5) / 24
+    if profile is None:
+        segment = 21.5 if driving else 2.5
+        tilt = 0.48 if driving else (0.22 if entry else 0.36)
+    else:
+        role = "driver" if driving else "receiver"
+        segment = profile[role + "_segment"]
+        tilt = profile[role + "_tilt"]
+    a = theta - span * segment / 24
     radial = np.array([sign * np.cos(a), 0.0, -np.sin(a)])
-    z = (
-        np.array([0.0, -1.0, 0.0])
-        - (0.48 if driving else (0.22 if entry else 0.36)) * radial
-    )
+    z = np.array([0.0, -1.0, 0.0]) - tilt * radial
     z /= np.linalg.norm(z)
     y = (1 if driving else -1) * np.cross(z, [-sign * np.sin(a), 0, -np.cos(a)])
     y /= np.linalg.norm(y)
@@ -51,17 +55,24 @@ def shifted(t, v):
     return p
 
 
-def park(site, o, entry=1):
-    g = grasp(site, o, EXCHANGE, entry)
+def park(site, o, entry=1, *, profile=None):
+    g = grasp(site, o, EXCHANGE, entry, profile=profile)
     return shifted(g, -0.01 * g[:3, 2] + np.array([0.013 if site else -0.013, 0, LIFT]))
 
 
-def ready(o, driver=1, mounting=REFERENCE):
+def ready(o, driver=1, mounting=REFERENCE, *, upright=None):
     # Simulation reset with an already loaded instrument. Keep two
     # redundant joints fixed in this IK only. Never used as a motion command.
     specs, sites = layout(mounting)
     entry = sites[driver]
-    q = init() if mounting == REFERENCE else mount_seed(driver)
+    if upright is None:
+        q = init() if mounting == REFERENCE else mount_seed(driver)
+    else:
+        from .upright import loaded
+
+        specs = upright.arm_specs
+        q = np.zeros((2, 11))
+    profile = upright.fixture["suture"] if upright is not None else None
     q[:, 10] = OPEN
     q[driver, 10] = 0.105
     preload = o + [0.0009 if entry else -0.0009, 0, 0.0025]
@@ -69,8 +80,14 @@ def ready(o, driver=1, mounting=REFERENCE):
         site = sites[k]
         c = Chain(spec)
         goal = (
-            grasp(site, preload, START, entry) if k == driver else park(site, o, entry)
+            grasp(site, preload, START, entry, profile=profile)
+            if k == driver
+            else park(site, o, entry, profile=profile)
         )
+        if upright is not None:
+            arm = upright.fixture["arms"]["LR"[k]]
+            q[k] = loaded(c, arm, goal, q[k, 10], k == driver)
+            continue
         if mounting != REFERENCE and site == 0:
             seed = q[k].copy()
             insert = 0.085

@@ -14,10 +14,11 @@ from simulation.suture import LeftDriveBench, PadBench
 from teleoperation.suture import RunningSuture
 
 
-def challenge(out, left=False, installed=False):
+def challenge(out, left=False, installed=False, layout="original"):
     out.mkdir(parents=True, exist_ok=False)
     b = (LeftDriveBench if left else PadBench)(
-        CONFIGS[INSTALLED if installed else REFERENCE]
+        CONFIGS[INSTALLED if installed or layout == "upright" else REFERENCE],
+        layout=layout,
     )
     ctrl = RunningSuture(b)
     rig = Rig(b)
@@ -62,7 +63,9 @@ def challenge(out, left=False, installed=False):
     )
     data = dict(passed=passed, fixed_q=fixed.tolist(), trials=results)
     (out / "sensitivity.json").write_text(
-        json.dumps(data, indent=2, allow_nan=False) + "\n"
+        json.dumps(data, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     print(json.dumps(results, indent=2))
     return passed
@@ -73,5 +76,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--left-drive", action="store_true")
     parser.add_argument("--installed", action="store_true")
+    parser.add_argument("--layout", choices=("original", "upright"), default="original")
     a = parser.parse_args()
-    raise SystemExit(int(not challenge(a.out, a.left_drive, a.installed)))
+    raise SystemExit(int(not challenge(a.out, a.left_drive, a.installed, a.layout)))

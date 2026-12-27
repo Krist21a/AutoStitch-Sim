@@ -37,7 +37,9 @@ def export(folder, run):
         arms={s: {k: reference["arms"][s][k] for k in fields} for s in "LR"},
     )
     (folder / "mechanism.json").write_text(
-        json.dumps(rig, indent=2, allow_nan=False) + "\n"
+        json.dumps(rig, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     vertices, faces, markers = geometry()
     grid, wound = surface()
@@ -56,7 +58,7 @@ def export(folder, run):
     for mode, filename in MODELS.items():
         config = CONFIGS[mode]
         Backend(config)
-        configs[mode] = yaml.safe_load(Path(config).read_text())
+        configs[mode] = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
         src = OUT if mode == REFERENCE else OUT / mode
         xml = folder / filename
         shutil.copyfile(src / "bench.xml", xml)
@@ -79,7 +81,9 @@ def export(folder, run):
     files = {p.name: sha(p) for p in sorted(folder.iterdir())}
     info = dict(format=1, configs=configs, files=files)
     (folder / "manifest.json").write_text(
-        json.dumps(info, indent=2, allow_nan=False) + "\n"
+        json.dumps(info, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     verify(folder)
     print("Verified scene inputs", len(files))

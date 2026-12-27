@@ -11,7 +11,7 @@ from simulation.sources import sha
 
 
 def read(p):
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 def movie(path):
@@ -154,4 +154,8 @@ if __name__ == "__main__":
     ap.add_argument("report", type=Path)
     args = ap.parse_args()
     report = collect(args.folder)
-    args.report.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    args.report.write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )

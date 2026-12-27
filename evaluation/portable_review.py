@@ -66,7 +66,7 @@ class Links(HTMLParser):
 
 def check(folder):
     folder = folder.resolve()
-    evidence = json.loads(EVIDENCE.read_text())
+    evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
     for rel, key in (("full.mp4", "combined"), ("tie/demo.mp4", "tie_recording")):
         if sha(folder / rel) != evidence[key]["sha256"]:
             raise ValueError(rel)
@@ -74,7 +74,7 @@ def check(folder):
     for rel in ("index.html", "right/review.html", "left/review.html"):
         page = folder / rel
         parser = Links()
-        parser.feed(page.read_text())
+        parser.feed(page.read_text(encoding="utf-8"))
         found.add(page)
         for url in parser.links:
             f = (page.parent / url).resolve()
@@ -113,8 +113,10 @@ def build(src, external, dest):
         "tie/stereo-590.png",
     ):
         copy(name)
-    html = (src / "index.html").read_text()
-    (dest / "index.html").write_text(html.replace("</nav>", "</nav>" + EXTRA, 1))
+    html = (src / "index.html").read_text(encoding="utf-8")
+    (dest / "index.html").write_text(
+        html.replace("</nav>", "</nav>" + EXTRA, 1), encoding="utf-8", newline="\n"
+    )
     for hand in ("right", "left"):
         copy(hand + "/demo.mp4")
         copy(hand + "/ownership.png")
@@ -122,22 +124,26 @@ def build(src, external, dest):
         page = src / hand / "review.html"
         if (
             sha(page)
-            != json.loads(EVIDENCE.read_text())["runs"][hand]["sha256"]["review.html"]
+            != json.loads(EVIDENCE.read_text(encoding="utf-8"))["runs"][hand]["sha256"][
+                "review.html"
+            ]
         ):
             raise ValueError("Unrecognized recording page")
-        html = page.read_text()
+        html = page.read_text(encoding="utf-8")
         for name in re.findall(r'value="\./([0-9]{5}-stereo\.png)"', html):
             copy(hand + "/" + name)
         html = html.replace("<main>", VIEWS + "<main>").replace(
             "</script>", SWITCH + "</script>"
         )
-        (dest / hand / "review.html").write_text(html)
-    (dest / "manifest.json").write_text(json.dumps(check(dest), indent=2) + "\n")
+        (dest / hand / "review.html").write_text(html, encoding="utf-8", newline="\n")
+    (dest / "manifest.json").write_text(
+        json.dumps(check(dest), indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def verify(dest):
     actual = check(dest)
-    if actual != json.loads((dest / "manifest.json").read_text()):
+    if actual != json.loads((dest / "manifest.json").read_text(encoding="utf-8")):
         raise ValueError("Review digest mismatch")
     print("Offline review verified:", len(actual), "files")
 

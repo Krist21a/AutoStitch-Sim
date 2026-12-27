@@ -16,17 +16,17 @@ case "$mode" in
 esac
 case "$mode" in
   s0) exec .venv/bin/python -m simulation.smoke --viewer "$@" ;;
-  s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/installed.yaml "$@" ;;
-  s2) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml "$@" ;;
-  s25) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml --view stereo "$@" ;;
+  s1) exec .venv/bin/python -m simulation.inspect_robot --config configs/installed.yaml --layout upright "$@" ;;
+  s2) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml --layout upright "$@" ;;
+  s25) exec .venv/bin/python -m teleoperation.debug --config configs/installed.yaml --layout upright --view stereo "$@" ;;
   s3) exec .venv/bin/python -m teleoperation.transfer --config configs/bench.yaml --view stereo "$@" ;;
   s4) exec .venv/bin/python -m teleoperation.vision --config configs/bench.yaml --view stereo "$@" ;;
   s5) exec .venv/bin/python -m teleoperation.mechanics --config configs/bench.yaml --view stereo "$@" ;;
   s6) exec .venv/bin/python -m teleoperation.stitch --config configs/bench.yaml --view stereo "$@" ;;
-  s7) exec .venv/bin/python -m teleoperation.suture --config configs/installed.yaml --view stereo "$@" ;;
-  s7-left) exec .venv/bin/python -m teleoperation.suture_left --config configs/installed.yaml --view stereo "$@" ;;
+  s7) exec .venv/bin/python -m teleoperation.suture --config configs/installed.yaml --layout upright --view stereo --pad flex "$@" ;;
+  s7-left) exec .venv/bin/python -m teleoperation.suture_left --config configs/installed.yaml --layout upright --view stereo --pad flex "$@" ;;
   s7-original) exec .venv/bin/python -m teleoperation.suture --config configs/bench.yaml --view stereo "$@" ;;
-  s8) exec .venv/bin/python -m teleoperation.tie "$@" ;;
+  s8) exec .venv/bin/python -m teleoperation.tie --pad flex "$@" ;;
   review) exec xdg-open "$(realpath review/index.html)" ;;
   full-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S7 + S8" -i "${1:-review/full.mp4}" ;;
   s8-demo) exec ffplay -hide_banner -loglevel error -autoexit -window_title "AutoStitch | S8 contact" -i "${1:-review/tie/demo.mp4}" ;;

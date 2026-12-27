@@ -2,23 +2,25 @@
 
 import numpy as np
 
-from kinematics.chain import error, exp
-from simulation.scene_geometry import EYES
+from kinematics.chain import Chain, error, exp
+from simulation.sources import camera_rows
 
 
 def preparation_poses(b):
     """Nominal viewing pose in the scene, computed once on reset."""
-    ids = [b.m.camera(n).id for n in EYES]
-    center = b.d.cam_xpos[ids].mean(axis=0)
-    view = b.d.cam_xmat[ids[0]].reshape(3, 3)
+    eyes = camera_rows()[:, 3:].reshape(2, 3, 4)
+    center = eyes[:, :, 3].mean(axis=0)
+    # The calibration uses +Z forward and +X towards image left.
+    view = eyes[0, :, :3]
+    q = b.observe()
     result = []
     # Preserve the approach vector of each instrument. Roll its jaws towards
     # the image plane without changing the opening or swapping hands.
-    for side, site in zip("LR", b.sites, strict=True):
-        x = -0.018 if site else 0.018
+    for k, (spec, site) in enumerate(zip(b.arm_specs.values(), b.sites, strict=True)):
+        x = 0.018 if site else -0.018
         pose = np.eye(4)
-        pose[:3, 3] = center + view @ np.array([x, 0, -0.09])
-        r = b.d.site(side + "tcp").xmat.reshape(3, 3)
+        pose[:3, 3] = center + view @ np.array([x, 0, 0.09])
+        r = Chain(spec).state(q[k])[0][:3, :3]
         axis = r[:, 2]
         normal = np.cross(axis, pose[:3, 3] - center)
         if np.dot(normal, r[:, 1]) < 0:

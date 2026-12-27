@@ -1,10 +1,11 @@
 """Small, local-only evidence index for archived trials."""
 
 import argparse
-import subprocess
 import time
 from pathlib import Path
 import json
+
+from evaluation.revision import revision
 from simulation.sources import B, ROOT, sha
 
 
@@ -17,13 +18,13 @@ def save(stage):
         B / "calibration/scene_reference.json",
     ]
     files += [p for p in (ROOT / "models/generated").glob("*") if p.is_file()]
-    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    rev = revision()
     inventory = {
-        str(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p.relative_to(B)): sha(p)
+        p.relative_to(ROOT if p.is_relative_to(ROOT) else B).as_posix(): sha(p)
         for p in files
     }
     results = {
-        str(p.relative_to(root)): sha(p)
+        p.relative_to(root).as_posix(): sha(p)
         for p in root.rglob("*")
         if p.is_file()
         and p.suffix
@@ -32,7 +33,9 @@ def save(stage):
     (root / f"index-{time.time_ns()}.json").write_text(
         json.dumps(
             dict(archive_revision=rev, inputs=inventory, records=results), indent=2
-        )
+        ),
+        encoding="utf-8",
+        newline="\n",
     )
 
 

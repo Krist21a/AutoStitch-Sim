@@ -3,7 +3,7 @@
 import numpy as np
 from OpenGL import GL as gl
 from numba import njit
-from .closure import BRIDGES, SEAT, basis, local, ground, material_x
+from .closure import basis, local, ground, material_x
 from .tie import N, RADIUS
 from .sources import camera_rows
 
@@ -74,16 +74,46 @@ def warp(ref, weights, patch, normals, lip, u, y0):
             normals[i, j, 2] = 1.0 / h
 
 
+@njit(cache=True)
+def physical_mesh(ref, patch, normals, delta, ids, coef):
+    # The same 3D material coordinates used by contacts and channel traction.
+    for i in range(len(ref)):
+        for j in range(ref.shape[1]):
+            n = i * ref.shape[1] + j
+            for a in range(3):
+                x = ref[i, j, a]
+                for k in range(3):
+                    x += coef[n, k] * delta[ids[n, k], a]
+                patch[i, j, a] = x
+    for i in range(len(ref)):
+        lo, hi = max(0, i - 2), min(len(ref) - 1, i + 2)
+        for j in range(ref.shape[1]):
+            a, b = max(0, j - 2), min(ref.shape[1] - 1, j + 2)
+            ux = patch[hi, j, 0] - patch[lo, j, 0]
+            uy = patch[hi, j, 1] - patch[lo, j, 1]
+            uz = patch[hi, j, 2] - patch[lo, j, 2]
+            vx = patch[i, b, 0] - patch[i, a, 0]
+            vy = patch[i, b, 1] - patch[i, a, 1]
+            vz = patch[i, b, 2] - patch[i, a, 2]
+            x, y, z = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            norm = max(1e-18, np.sqrt(x * x + y * y + z * z))
+            normals[i, j, 0] = x / norm
+            normals[i, j, 1] = y / norm
+            normals[i, j, 2] = z / norm
+
+
 def spans(p, n, port):
-    # Explicit vertical links between the sliding eyelets and the two bridges.
+    parts = len(p) // 2 - N - 1
     for k in range(2):
         yield p[k * N : k * N + n[k] + 1]
     for k in range(2):
-        i = 2 * N + k * (BRIDGES + 1)
-        yield p[i : i + BRIDGES + 1]
+        i = 2 * N + k * (parts + 1)
+        yield p[i : i + parts + 1]
+    # Connect the recorded standing ends and both actual bridge endpoints.
+    starts = (N, 2 * N + parts, 2 * N + 2 * parts + 1)
+    ends = (2 * N, 2 * N + parts + 1, 0)
     for k in range(3):
-        pts = port[4 * k : 4 * k + 4]
-        yield np.vstack((np.r_[pts[0, :2], SEAT], pts, np.r_[pts[3, :2], SEAT]))
+        yield np.vstack((p[starts[k]], port[4 * k : 4 * k + 4], p[ends[k]]))
 
 
 @njit(cache=True)
@@ -148,7 +178,17 @@ class Patch:
             np.arange(0.014, 0.0391, 0.00025),
         ]
         self.y = np.arange(self.y0 - 0.040, self.y0 + 0.04, 0.000125)
+        self.soft = getattr(b, "soft", None)
+        if self.soft is not None:
+            self.x = np.r_[
+                np.arange(-0.039, -0.014, 0.00055),
+                np.arange(-0.014, 0.014, 0.00015),
+                np.arange(0.014, 0.0391, 0.00055),
+            ]
+            self.y = np.arange(self.y0 - 0.040, self.y0 + 0.040, 0.00025)
         self.ref, self.weights = mesh(self.x, self.y, self.grid, self.lip, self.y0)
+        if self.soft is not None:
+            self.embedding = self.soft.map(self.ref.reshape(-1, 3).astype(float))
         self.patch = self.ref.copy()
         self.faces = surface_faces(*self.ref.shape[:2])
         self.normal = np.empty_like(self.ref)
@@ -158,23 +198,32 @@ class Patch:
         )
         self.colors = self.albedo.copy()
 
-    def prepare(self, p, n, port, u, held):
-        warp(self.ref, self.weights, self.patch, self.normal, self.lip, u, self.y0)
+    def prepare(self, p, n, port, u, held, nodes=None):
+        if self.soft is None:
+            warp(self.ref, self.weights, self.patch, self.normal, self.lip, u, self.y0)
+        else:
+            if nodes is None:
+                raise ValueError("Missing flex surface")
+            delta = (nodes - self.soft.ref).reshape(-1, 3)[self.soft.top]
+            physical_mesh(
+                self.ref, self.patch, self.normal, delta.reshape(-1, 3), *self.embedding
+            )
         paths = list(spans(p, n, port))
         a = np.vstack([p[:-1] for p in paths])
         b = np.vstack([p[1:] for p in paths])
-        shade(
-            self.patch,
-            self.colors,
-            self.albedo,
-            np.vstack([a, 0.5 * (a + b), b]),
-            self.x,
-            self.y,
-            self.lip,
-            u,
-            self.y0,
-            self.grid,
-        )
+        if self.soft is None:
+            shade(
+                self.patch,
+                self.colors,
+                self.albedo,
+                np.vstack([a, 0.5 * (a + b), b]),
+                self.x,
+                self.y,
+                self.lip,
+                u,
+                self.y0,
+                self.grid,
+            )
         self.material = [
             (
                 self.patch.reshape(-1, 3),

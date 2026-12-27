@@ -18,8 +18,8 @@ from simulation.sources import CAM, SCENE, baseline, camera_rows, input_sha
 from simulation.wound import height, rows
 
 
-def crossings(p):
-    depth = height(p[:, :2]) - p[:, 2]
+def crossings(p, levels=None):
+    depth = (height(p[:, :2]) if levels is None else levels) - p[:, 2]
     steps = np.flatnonzero(np.diff((depth > 0).astype(np.int8)))
     t = depth[steps] / (depth[steps] - depth[steps + 1])
     xyz = p[steps] + t[:, None] * (p[steps + 1] - p[steps])
@@ -44,10 +44,10 @@ def runs(held):
 
 
 def audit(folder):
-    log = list(map(json.loads, (folder / "steps.jsonl").open()))
-    setup = json.loads((folder / "setup.json").read_text())
-    result = json.loads((folder / "result.json").read_text())
-    obs = json.loads((folder / "observations.json").read_text())
+    log = list(map(json.loads, (folder / "steps.jsonl").open(encoding="utf-8")))
+    setup = json.loads((folder / "setup.json").read_text(encoding="utf-8"))
+    result = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    obs = json.loads((folder / "observations.json").read_text(encoding="utf-8"))
     line = np.load(folder / "line.npy")
     errors = []
     cfg = Setup(folder)
@@ -86,7 +86,7 @@ def audit(folder):
         "missing cycles",
     )
     check(
-        np.max(values("rcm_mm")) <= 0.1 and np.min(values("gap_mm")) >= 1.0,
+        np.max(values("rcm_mm")) < 0.1 and np.min(values("gap_mm")) >= 1.0,
         "fixed ports / mechanical clearance",
     )
     q = values("q")
@@ -130,8 +130,32 @@ def audit(folder):
         < 0.0005,
         "discontinuous needle",
     )
-    ti, holes = crossings(tip)
-    ei, end = crossings(tail)
+    from evaluation.flex_audit import RecordedSurface
+
+    skin = RecordedSurface(folder)
+    tip_z = skin.levels(tip)
+    ti, holes = crossings(tip, tip_z)
+    ei, end = crossings(tail, skin.levels(tail))
+    if skin.pad is not None:
+        depth_mm = [s["material"]["depth_mm"] for s in log]
+        check(
+            np.allclose((tip_z - tip[:, 2]) * 1000, depth_mm, atol=1e-7, rtol=0),
+            "deformed tip depth",
+        )
+        check(
+            all(
+                s["pad3d"]["min_volume_ratio"] > 0 and s["pad3d"]["min_bank_gap_mm"] > 0
+                for s in log
+            ),
+            "inverted pad or crossed incision",
+        )
+        check(
+            len(holes) == len(result["tips"])
+            and len(end) == len(result["tails"])
+            and np.allclose(holes, result["tips"], atol=1e-9, rtol=0)
+            and np.allclose(end, result["tails"], atol=1e-9, rtol=0),
+            "recorded crossing mismatch",
+        )
     check(len(ti) == len(ei) == 4 * n, "crossing count")
     summaries = []
     camera = Stereo(
@@ -252,6 +276,13 @@ def audit(folder):
     return dict(
         passed=not errors,
         mounting=cfg.mounting,
+        pad=cfg.pad,
+        peak_indent_mm=float(max(0, -1000 * skin.deltas[:, :, :, 2].min()))
+        if skin.pad
+        else 0.0,
+        min_volume_ratio=log[-1].get("pad3d", {}).get("min_volume_ratio"),
+        layout=cfg.layout,
+        ports_m=cfg.ports,
         driver=cfg.D,
         receiver=cfg.R,
         native_order=cfg.native,
@@ -275,6 +306,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     data = audit(args.folder)
     payload = json.dumps(data, indent=2, allow_nan=False)
-    (args.folder / "audit.json").write_text(payload + "\n")
+    (args.folder / "audit.json").write_text(
+        payload + "\n", encoding="utf-8", newline="\n"
+    )
     print(payload)
     raise SystemExit(int(not data["passed"]))

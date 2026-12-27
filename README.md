@@ -1,4 +1,8 @@
-# AutoStitch-Sim · Ubuntu 离线双臂工作台
+# AutoStitch-Sim · Windows / Ubuntu 离线双臂工作台
+
+## 三针连续收紧实验
+
+在工作副本运行 `python run.py s7-s8 --view close`，按 Enter 启动。三针结束后沿用同一根线，由两把 420006 分别夹住两端，尝试绕钳、对拉和松手。独立的 `s8` 仍提供原送线夹对照。[连续实验、载荷协议与失败记录](docs/CONTINUOUS.md) 中区分机械臂绕行、缝线成环和松手后的保持效果。
 
 ## 换电脑复核
 
@@ -16,6 +20,10 @@ bash run.sh s7
 按 **Enter** 启动，**空格** 暂停，**F1** 整机，**F5** 垫面近景，**9** 原始双目。桌面需有 GLFW 所用的 OpenGL 和 X11 库。S8 中文标注需要 `fontconfig` 和 `fonts-noto-cjk`。命令行播放 MP4 需 `ffmpeg`。详见[换机检查与重算](docs/INSTALLED.md#换机复核)。
 
 **内部科研专用**　仓库含[精确派生场景及第三方许可](scene/README.md)。请保留私有访问限制。仿真不需要外接盘、真机、原始 CAD 或原始场景文件。
+
+## 三维软垫
+
+S7、S7-left、S8 的交互入口默认使用局部三维四面体软垫。Windows 下在仓库目录运行 `python run.py s7 --view close` 看穿刺，`python run.py s8` 看拉紧，按 Enter 启动、R 复位。加 `--pad original` 对照旧模型。三针与送线夹仍分开初始化。[形变、间隙、回张和复核命令](docs/FLEXPAD.md)
 
 ## 操作入口
 
@@ -43,7 +51,7 @@ bash run.sh s7
 ./run.sh s7
 ```
 
-S1、S2、S25 与默认 S7 使用换位后的安装配置。S3–S6 保留原始安装用于复现各自的接触实验。S0 为窗口与渲染检查。S1 先看整机和机械装配。S2 进入双腕视图，用固定端口约束控制 TCP。仅在仿真窗口获得焦点后操作，按住运动键，松开制动。首次请使用低速档。
+S1、S2、S25 默认采用[等高底座、肩盖朝外的空载布局](docs/INSTALLED.md#空载整机与取景)，可加 `--layout original` 复查此前的固定端口和复位姿态。Windows 用 `python run.py s1` 看整机，用 `python run.py s2 --view bench` 操作。S7 和 S7-left 共用这套固定端口，分别求解自由针的预装和交接。Windows 下在两个终端中分别运行 `python run.py s7 --view bench --window-side left` 和 `python run.py s7-left --view bench --window-side right` 可并排看整机。[持针布局和三针复核](docs/INSTALLED.md#等高布局下的持针与三针复核)。S3–S6 保留原始安装用于复现各自的接触实验。S0 为窗口与渲染检查。S1 先看整机和机械装配。S2 进入双腕视图，用固定端口约束控制 TCP。仅在仿真窗口获得焦点后操作，按住运动键，松开制动。首次请使用低速档。
 
 ## S3–S6 实验
 

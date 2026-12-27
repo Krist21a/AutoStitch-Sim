@@ -69,7 +69,7 @@ def raster(b, rows, dst):
 def verify(dst):
     dst.mkdir(parents=True, exist_ok=False)
     b = Backend()
-    rows = np.loadtxt(asset(CAM), delimiter=",")
+    rows = np.loadtxt(asset(CAM), delimiter=",", encoding="utf-8")
 
     def capture(label):
         folder = dst / label
@@ -81,7 +81,7 @@ def verify(dst):
     before = capture("initial")
     errors = raster(b, rows, dst)
     teleop = Teleop(b)
-    with (dst / "motion.jsonl").open("x") as log:
+    with (dst / "motion.jsonl").open("x", encoding="utf-8", newline="\n") as log:
         for i in range(440):
             keys = {ord("A")} if i < 400 else set()
             msg = teleop.update(keys, 1, 1)
@@ -104,7 +104,8 @@ def verify(dst):
                 raise RuntimeError(msg)
     after = capture("moved")
     trace = [
-        json.loads(line) for line in (dst / "motion.jsonl").read_text().splitlines()
+        json.loads(line)
+        for line in (dst / "motion.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     summary = dict(
         initial_tcp_px=before.tolist(),
@@ -114,7 +115,7 @@ def verify(dst):
         min_gap_mm=min(v["gap_mm"] for v in trace),
     )
     text = json.dumps(summary, indent=2)
-    (dst / "result.json").write_text(text)
+    (dst / "result.json").write_text(text, encoding="utf-8", newline="\n")
     print(text)
     if (
         max(errors) >= 1

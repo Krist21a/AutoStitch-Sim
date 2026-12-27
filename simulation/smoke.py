@@ -56,7 +56,9 @@ def render(out):
             renderer=GL.glGetString(GL.GL_RENDERER).decode(),
             driver=GL.glGetString(GL.GL_VERSION).decode(),
         )
-        (out / "result.json").write_text(json.dumps(info, indent=2))
+        (out / "result.json").write_text(
+            json.dumps(info, indent=2), encoding="utf-8", newline="\n"
+        )
         print(info)
 
 

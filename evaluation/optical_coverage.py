@@ -55,11 +55,11 @@ def run(dirs, out):
     out.mkdir(parents=True, exist_ok=False)
     rig = Stereo(camera_rows(), geometry()[2])
     all_rows = []
-    with (out / "observations.jsonl").open("x") as f:
+    with (out / "observations.jsonl").open("x", encoding="utf-8", newline="\n") as f:
         for d in dirs:
             photos = sorted(d.glob("[0-9]*-*.png"))
             ids = {int(path.name.split("-")[0]) for path in photos}
-            with (d / "steps.jsonl").open() as raw:
+            with (d / "steps.jsonl").open(encoding="utf-8") as raw:
                 states = {i: json.loads(line) for i, line in enumerate(raw) if i in ids}
             for p in photos:
                 step = int(p.name.split("-")[0])
@@ -78,7 +78,9 @@ def run(dirs, out):
     result["measured_tip"] = stats([x for x in all_rows if x.get("direct") is True])
     result["inferred_tip"] = stats([x for x in all_rows if x.get("direct") is False])
     (out / "summary.json").write_text(
-        json.dumps(result, indent=2, allow_nan=False) + "\n"
+        json.dumps(result, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     print(json.dumps(result["all"]))
 

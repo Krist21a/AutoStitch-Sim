@@ -1,17 +1,18 @@
 """World and tool axes. Targets and timing are fixed before the controller runs."""
 
 import json
-import multiprocessing as mp
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-from .run import Backend, actual, exp, init, trial
+from .parallel import run_pool, worker_backend
+from .run import actual, exp, init, trial
 
 
-def one(task):
+def one(task, *, out):
+    b = worker_backend()
     n, mode, size, sign, axis = task
     b.reset()
     goals = []
@@ -40,23 +41,21 @@ def one(task):
         )
     except ValueError as e:
         result.update(ok=False, reason=str(e), t=b.d.time, q=b.observe().tolist())
-    (out / f"{n}.json").write_text(json.dumps(result))
+    (out / f"{n}.json").write_text(json.dumps(result), encoding="utf-8", newline="\n")
     print(n, mode, size, sign, axis, result["ok"], result.get("reason"), flush=True)
     return result["ok"]
 
 
 if __name__ == "__main__":
     out = Path("runs/s2") / ("directions-" + str(time.time_ns()))
-    out.mkdir()
+    out.mkdir(parents=True)
     print(out, flush=True)
-    b = Backend()
     tasks = []
     for mode in ["xyz", "world", "tool"]:
         for size in [1, 5, 10] if mode == "xyz" else [5, 15]:
             for sign in [-1, 1]:
                 for axis in [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, -1, 1]]:
                     tasks.append((len(tasks), mode, size, sign, axis))
-    with mp.get_context("fork").Pool(5) as pool:
-        passed = pool.map(one, tasks, chunksize=1)
+    passed = run_pool(one, tasks, out, 5, chunksize=1)
     if not all(passed):
         sys.exit(1)

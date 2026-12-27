@@ -37,7 +37,7 @@ def geometry():
 
 
 def settings():
-    return yaml.safe_load(CONFIG.read_text())
+    return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
 
 def arc(radius, angle):
@@ -45,6 +45,19 @@ def arc(radius, angle):
 
 
 def rack(world, cfg):
+    if "return_tray" in cfg:
+        # Fixed unpowered receptacle outside the puncture field. Same
+        # objects in the free-body solve and the full bench collision set.
+        center = np.asarray(cfg["return_tray"])
+        for i, (offset, size) in enumerate((
+            ([0,0,0], [.022,.021,.001]),
+            ([.022,0,.004],[.001,.021,.004]),
+            ([-.022,0,.004],[.001,.021,.004]),
+            ([0,.021,.004],[.022,.001,.004]),
+            ([0,-.021,.004],[.022,.001,.004]),
+        )):
+            node(world, "geom", name=f"stand_tray{i}", type="box",
+                 pos=vec(center+offset), size=vec(size), rgba=".33 .42 .45 1")
     if "preload" in cfg:
         return
     center = np.array(cfg["center_m"])

@@ -9,7 +9,7 @@ import numpy as np
 
 from evaluation.scope import project
 from evaluation.suture_setup import Setup
-from simulation.backend import Backend
+from evaluation.run import actual
 from simulation.sources import baseline, camera_rows
 from simulation.views import (
     VIEWS,
@@ -22,7 +22,9 @@ from simulation.visibility import JawVisibility
 
 def verify(folder):
     cfg = Setup(folder)
-    b = Backend(cfg.config)
+    b = cfg.robot()
+    ports = np.array(cfg.ports)
+    peak_rcm_mm = np.zeros(2)
     order = 1 if cfg.sites[0] == 0 else -1
     j = JawVisibility(b)
     spec = baseline()["arms"]
@@ -58,7 +60,7 @@ def verify(folder):
     ]
     mins = np.full((2, 2), np.inf)
     examples = []
-    report = json.loads((folder / "audit.json").read_text())
+    report = json.loads((folder / "audit.json").read_text(encoding="utf-8"))
     if not report["passed"]:
         raise ValueError("Requires successful S7 audit")
     events = {}
@@ -72,13 +74,24 @@ def verify(folder):
     seen = set()
     frames = 0
     checks = set()
-    with mj.Renderer(b.m, 960, 1080) as view, (folder / "steps.jsonl").open() as f:
+    with (
+        mj.Renderer(b.m, 960, 1080) as view,
+        (folder / "steps.jsonl").open(encoding="utf-8") as f,
+    ):
         view.enable_segmentation_rendering()
         for row in map(json.loads, f):
             if row["step"] != frames:
                 raise ValueError("Missing cycle")
             frames += 1
             b.set(np.array(row["q"]))
+            if not np.array_equal(ports, [b.d.site(s + "port").xpos for s in "LR"]):
+                raise ValueError("Port moved during replay")
+            rcm = 1000 * np.array([actual(b, k)[1] for k in (0, 1)])
+            if rcm.max() >= 0.1 or not np.allclose(
+                rcm, row["rcm_mm"], atol=1e-7, rtol=0
+            ):
+                raise ValueError("Independent RCM reconstruction failed")
+            peak_rcm_mm = np.maximum(peak_rcm_mm, rcm)
             points = np.vstack(
                 (
                     j.points(b).reshape(2, 2, 3).mean(axis=1),
@@ -139,6 +152,9 @@ def verify(folder):
         raise ValueError("Incomplete or reversed hand sequence")
     return dict(
         passed=True,
+        layout=cfg.layout,
+        ports_m=cfg.ports,
+        independent_max_rcm_mm=peak_rcm_mm.tolist(),
         display_roll_deg=0,
         horizontal_reflection_per_eye=False,
         sensor_sequence=["left", "right"],
@@ -160,5 +176,7 @@ if __name__ == "__main__":
     ap.add_argument("folder", type=Path)
     opt = ap.parse_args()
     result = verify(opt.folder)
-    (opt.folder / "handedness.json").write_text(json.dumps(result, indent=2) + "\n")
+    (opt.folder / "handedness.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     print({k: v for k, v in result.items() if k != "segmentation"})

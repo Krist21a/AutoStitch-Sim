@@ -2,8 +2,6 @@
 
 import argparse
 import json
-import multiprocessing as mp
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -13,6 +11,8 @@ from scipy.spatial.transform import Rotation as R
 from scipy.stats import qmc
 
 from control.servo import Servo
+from evaluation.parallel import run_pool, worker_backend
+from evaluation.revision import revision
 from kinematics.chain import Chain, error, exp, log
 from simulation.backend import Backend, baseline, init, raw
 
@@ -54,7 +54,7 @@ def actual(b, k):
     return t, np.linalg.norm(d - l * u)
 
 
-def record(k, q):
+def record(b, k, q):
     t, J, e, D, l, u = chains[k].state(q)
     tr, er, _ = ref(k, q)
     g = b.d.site("LR"[k] + "tcp")
@@ -135,7 +135,16 @@ def trial(b, active, goals, grips, duration=0.4, hold=0.5, trace=None):
                 raise ValueError("accel_feedback")
             prev = speed
             if trace is not None:
-                trace.append(dict(t=b.d.time,q=b.observe().tolist(),dq=speed.tolist(),status=c.diag,min_gap=min_gap,peak_accel=peak_accel))
+                trace.append(
+                    dict(
+                        t=b.d.time,
+                        q=b.observe().tolist(),
+                        dq=speed.tolist(),
+                        status=c.diag,
+                        min_gap=min_gap,
+                        peak_accel=peak_accel,
+                    )
+                )
             a = blend(b.d.time / duration)
             for k in range(2):
                 t, r = actual(b, k)
@@ -155,7 +164,8 @@ def trial(b, active, goals, grips, duration=0.4, hold=0.5, trace=None):
     return worst.tolist()
 
 
-def job(task):
+def job(task, *, out):
+    b = worker_backend()
     idx, seed, count, mode = task
     rng = np.random.default_rng(seed)
     stats = {}
@@ -164,7 +174,7 @@ def job(task):
         print(json.dumps(dict(group=group, n=n, **obj)), file=f, flush=True)
         stats[group] = stats.get(group, 0) + 1
 
-    with (out / f"worker-{idx}.jsonl").open("x") as f:
+    with (out / f"worker-{idx}.jsonl").open("x", encoding="utf-8", newline="\n") as f:
         if mode in ("all", "fk"):
             for k, c in enumerate(chains):
                 samples = qmc.LatinHypercube(11, seed=rng).random(count * 120)
@@ -181,7 +191,7 @@ def job(task):
                     if v < 0.001:
                         write("excluded", n, dict(k=k, q=q[k].tolist(), why=pair))
                         continue
-                    result = record(k, q[k])
+                    result = record(b, k, q[k])
                     write(
                         "fk" + str(k),
                         n,
@@ -242,20 +252,24 @@ if __name__ == "__main__":
         json.dumps(
             dict(
                 cmd=sys.argv,
-                git=subprocess.check_output(["git", "rev-parse", "HEAD"]).decode(),
+                git=revision(),
                 seed=a.seed,
                 count=a.count,
             )
-        )
+        ),
+        encoding="utf-8",
+        newline="\n",
     )
-    b = Backend()
     tasks = [
         (i, s, len(range(i, a.count, a.workers)), a.mode)
         for i, s in enumerate(np.random.SeedSequence(a.seed).spawn(a.workers))
     ]
-    with mp.get_context("fork").Pool(a.workers) as pool:
-        print(pool.map(job, tasks))
-    data = [json.loads(row) for p in sorted(out.glob("worker*")) for row in p.open()]
+    print(run_pool(job, tasks, out, a.workers))
+    data = [
+        json.loads(row)
+        for p in sorted(out.glob("worker*"))
+        for row in p.open(encoding="utf-8")
+    ]
     for g in sorted({d["group"] for d in data}):
         sub = [d for d in data if d["group"] == g]
         print(g, len(sub), sum(x.get("ok", False) for x in sub))

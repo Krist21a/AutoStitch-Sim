@@ -9,7 +9,7 @@ from .run import Backend, trial
 
 
 def replay(root):
-    summary = json.loads((root / "summary.json").read_text())
+    summary = json.loads((root / "summary.json").read_text(encoding="utf-8"))
     dst = root / ("replay-" + str(time.time_ns()))
     dst.mkdir()
     b = Backend()
@@ -23,7 +23,7 @@ def replay(root):
             if key in seen:
                 continue
             seen.add(key)
-            with (root / (key[1] + ".jsonl")).open() as f:
+            with (root / (key[1] + ".jsonl")).open(encoding="utf-8") as f:
                 row = next(
                     d
                     for d in map(json.loads, f)
@@ -40,7 +40,9 @@ def replay(root):
             print(key, label, len(trace), metrics, flush=True)
             name = "-".join(map(str, key))
             (dst / (name + ".json")).write_text(
-                json.dumps(dict(metrics=metrics, trace=trace))
+                json.dumps(dict(metrics=metrics, trace=trace)),
+                encoding="utf-8",
+                newline="\n",
             )
 
 

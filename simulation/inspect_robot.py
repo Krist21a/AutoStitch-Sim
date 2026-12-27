@@ -73,12 +73,27 @@ def sensor_images(b, cams, scene, context):
     return pair
 
 
-def run(control=None, backend=Backend):
+def run(control=None, backend=Backend, *, start_state=None, argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/bench.yaml")
-    if getattr(control, "stage", None) == "s7":
+    s7 = getattr(control, "stage", None) == "s7"
+    if backend is Backend or s7:
+        p.add_argument(
+            "--layout",
+            choices=("original", "upright"),
+            default="original",
+            help="Use the upright fixture or the original installation",
+        )
+    if s7:
+        p.add_argument("--pad", choices=("original", "flex"), default="original")
+        p.add_argument("--continuous", action="store_true", help="Continue the live three stitches with both instruments")
         p.add_argument(
             "--auto", action="store_true", help="Start S7 without waiting for Enter"
+        )
+        p.add_argument(
+            "--window-side",
+            choices=("left", "right"),
+            help="Fit the S7 window to one half of the primary work area",
         )
     p.add_argument(
         "--native-scope",
@@ -91,25 +106,58 @@ def run(control=None, backend=Backend):
     p.add_argument(
         "--benchmark", action="store_true", help="live 3 x 60 s instrumented input test"
     )
-    args = p.parse_args()
+    args = p.parse_args(argv)
     if args.benchmark:
         args.size = 1920
         args.seconds = 186
-    b = backend(args.config)
-    ctrl = control(b) if control else None
+    if not s7 and getattr(args, "layout", None) == "upright":
+        from .upright import UprightBench
+
+        backend = UprightBench
+    if start_state is None:
+        b = (
+            backend(args.config, layout=args.layout, pad=args.pad, finishing=args.continuous)
+            if s7
+            else backend(args.config)
+        )
+        ctrl = control(b) if control else None
+    else:
+        b, ctrl = start_state
+        if not s7 or not b.finishing or not args.continuous:
+            raise ValueError("Expected the continuous S7 bench")
+    if s7 and b.pad_kind == "flex":
+        b.pad.soft.warm_contact()
     jaws = JawVisibility(b) if ctrl else None
     if not glfw.init():
         raise RuntimeError("GLFW initialization failed")
-    w = glfw.create_window(
-        args.size, args.size * 9 // 16, "AutoStitch | offline simulation", None, None
-    )
+    title = "AutoStitch | offline simulation"
+    side = getattr(args, "window_side", None)
+    if s7:
+        driver = "S7-left UR5" if b.driver == 0 else "S7 UR5e"
+        title += f" | {driver} | {b.layout} | {b.pad_kind}"
+    if start_state is not None:
+        title += " | paired S8 preview"
+    if side:
+        x, y, width, height = glfw.get_monitor_workarea(glfw.get_primary_monitor())
+        half = width // 2
+        args.size = min(args.size, half - 24, (height - 96) * 16 // 9)
+    w = glfw.create_window(args.size, args.size * 9 // 16, title, None, None)
     if not w:
         raise RuntimeError("Cannot open OpenGL window")
+    if side:
+        wx = x + (half if side == "right" else 0) + (half - args.size) // 2
+        wy = y + (height - args.size * 9 // 16) // 2
+        glfw.set_window_pos(w, wx, wy)
     glfw.make_context_current(w)
     glfw.swap_interval(0)
     m = b.m
     scene = mj.MjvScene(m, maxgeom=3000)
-    context = mj.MjrContext(m, mj.mjtFontScale.mjFONTSCALE_150)
+    font = (
+        mj.mjtFontScale.mjFONTSCALE_100
+        if side and args.size < 1200
+        else mj.mjtFontScale.mjFONTSCALE_150
+    )
+    context = mj.MjrContext(m, font)
     opt = options()
     cams = [camera(b, i) for i in range(max(VIEWS.values()) + 1)]
     view = VIEWS[args.view]
@@ -138,8 +186,8 @@ def run(control=None, backend=Backend):
             return
         if action != glfw.PRESS:
             return
-        nonlocal automatic, cinch
-        if task == "s7" and k == glfw.KEY_K and ctrl.phase == "Done" and not ctrl.fault:
+        nonlocal automatic, cinch, ctrl
+        if task == "s7" and not b.finishing and k == glfw.KEY_K and ctrl.phase == "Done" and not ctrl.fault:
             from .closure import validate_holes
 
             try:
@@ -175,7 +223,10 @@ def run(control=None, backend=Backend):
             if task:
                 pause = False
             if ctrl:
-                ctrl.reset()
+                if task == "s7" and b.finishing:
+                    ctrl = control(b)
+                else:
+                    ctrl.reset()
             msg = ""
         elif k == 72:
             shell = (shell + 1) % 3
@@ -224,8 +275,18 @@ def run(control=None, backend=Backend):
     directory = ROOT / "runs" / (task or ("s2" if ctrl else "s1")) / str(time.time_ns())
     directory.mkdir(parents=True)
     print(directory, flush=True)
-    log = (directory / "events.jsonl").open("w", buffering=1 if task else -1)
-    start = tick = time.monotonic()
+    if s7 and b.pad_kind == "flex":
+        (directory / "pad.json").write_text(
+            json.dumps(b.pad.soft.cfg, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
+    if hasattr(b, "fixture"):
+        (directory / "fixture.json").write_text(
+            json.dumps(b.fixture, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
+    log = (directory / "events.jsonl").open(
+        "w", buffering=1 if task else -1, encoding="utf-8", newline="\n"
+    )
+    start = tick = time.perf_counter()
     frame_times = []
     last_tick = start
     previous = set()
@@ -239,7 +300,7 @@ def run(control=None, backend=Backend):
         nonlocal tick, msg, last_tick, automatic, pause
         try:
             while not done.is_set():
-                delay = tick - time.monotonic()
+                delay = tick - time.perf_counter()
                 if delay > 0:
                     done.wait(delay)
                 elif hasattr(b, "advance_task"):
@@ -247,7 +308,7 @@ def run(control=None, backend=Backend):
                 with mutex:
                     if done.is_set():
                         break
-                    now = time.monotonic()
+                    now = time.perf_counter()
                     if now - tick > 0.1:
                         stop()
                         tick = now
@@ -271,12 +332,16 @@ def run(control=None, backend=Backend):
                                 # Hold simulation time at rest. No prolonged creep
                                 # of a preloaded grasp while inspecting the scene.
                                 continue
+                            if (s7 and b.finishing and ctrl.phase == "Done"
+                                    and not hasattr(ctrl,"mech")):
+                                continue
                             if getattr(ctrl, "pending", False):
                                 continue
-                            before = time.monotonic()
+                            before = time.perf_counter()
                             msg = ctrl.update({70} if automatic else keys, hand, speed)
                             if task and (
-                                ctrl.fault or (ctrl.preparing and ctrl.phase == "Done")
+                                ctrl.fault or (ctrl.preparing and ctrl.phase == "Done"
+                                    and not (s7 and b.finishing and not hasattr(ctrl,"mech")))
                             ):
                                 stop()
                                 pause = True
@@ -339,7 +404,7 @@ def run(control=None, backend=Backend):
                 raise errors[0]
             with mutex:
                 glfw.poll_events()
-            now = time.monotonic()
+            now = time.perf_counter()
             if args.seconds and now - start >= args.seconds:
                 break
             phase = int((now - start) / 62)
@@ -368,12 +433,26 @@ def run(control=None, backend=Backend):
             if fixed:
                 mj.mjr_rectangle(full, 0.065, 0.08, 0.10, 1)
             with mutex:
+                if (s7 and b.finishing and ctrl.phase=="Done" and not ctrl.fault
+                        and not hasattr(ctrl,"mech") and not pause):
+                    from teleoperation.finish import Finish
+                    from simulation.tie import from_running
+                    try:
+                        images = sensor_images(b, cams, scene, context)
+                        ctrl = Finish(b, ctrl.c, from_running(b), images)
+                        ctrl.mech.warm_contact()
+                        ctrl.status = "Acquire | RGB views " + str(ctrl.views)
+                        tick = time.perf_counter()
+                    except (ValueError, RuntimeError) as exc:
+                        msg = ctrl.fault = str(exc)
+                        stop()
+                        pause = True
                 if getattr(ctrl, "pending", False) and not pause:
                     from perception.frame import capture
 
                     ctrl.receive(capture(ctrl, sensor_images(b, cams, scene, context)))
                     # A synchronous exposure explicitly holds the stopped robot.
-                    tick = time.monotonic()
+                    tick = time.perf_counter()
                     if ctrl.fault:
                         msg = ctrl.fault
                         pause = True
@@ -463,18 +542,25 @@ def run(control=None, backend=Backend):
                 if task == "s7":
                     mask = int(held[0]) + 2 * int(held[1])
                     state = ["Released", "UR5 holds", "UR5e holds", "Both hold"][mask]
+                    if hasattr(ctrl, "mech"):
+                        state = "S8 / thread contact"
                     names = ("UR5 (L hand)", "UR5e (R hand)")
                     meter = ""
                     if b.thread is not None:
                         with mutex:
-                            meter = f"\nTail tension {1000 * b.pad.tension:.3f} mN    Reserve {1000 * b.thread.available:.1f} mm"
+                            if hasattr(ctrl, "mech"):
+                                loads = 1000 * ctrl.sensors[:, :2].min(axis=1)
+                                meter = f"\nBilateral grip   L {loads[0]:.2f} mN   R {loads[1]:.2f} mN"
+                            else:
+                                meter = f"\nTail tension {1000 * b.pad.tension:.3f} mN    Reserve {1000 * b.thread.available:.1f} mm"
                     mj.mjr_overlay(
                         0,
                         mj.mjtGridPos.mjGRID_TOPLEFT,
                         full,
-                        f"S7   {names[b.driver]} drives    |    {names[1 - b.driver]} draws and returns"
+                        ("S8   420006  |  continuous  |  contact forces" if hasattr(ctrl,"mech")
+                         else f"S7   {names[b.driver]} drives    |    {names[1 - b.driver]} draws and returns")
                         + (
-                            "\nK  unload needle and start S8 feeder test    R reset"
+                            ("\nR reset     Esc exit" if b.finishing else "\nK  unload needle and start S8 feeder test    R reset")
                             if ctrl.phase == "Done"
                             else "\nEnter auto/stop    F hold    Space pause    R reset    F5 pad    9 stereo"
                         )
@@ -534,11 +620,11 @@ def run(control=None, backend=Backend):
                     request_auto = False
                     if not keys and not pause and not ctrl.fault:
                         automatic = True
-                        tick = time.monotonic()
+                        tick = time.perf_counter()
             frame_times.append(
-                (time.monotonic() - start, draw_time, view, int(opt.frame))
+                (time.perf_counter() - start, draw_time, view, int(opt.frame))
             )
-            time.sleep(max(0, 1 / 90 - (time.monotonic() - now)))
+            time.sleep(max(0, 1 / 90 - (time.perf_counter() - now)))
     finally:
         done.set()
         worker.join()
@@ -548,7 +634,7 @@ def run(control=None, backend=Backend):
             "frames",
             frames,
             "elapsed",
-            time.monotonic() - start,
+            time.perf_counter() - start,
             "status",
             msg,
             "q",
@@ -561,7 +647,7 @@ def run(control=None, backend=Backend):
         from teleoperation.tie import resume
 
         np.save(directory / "channels.npy", cinch)
-        resume(cinch)
+        resume(cinch, pad=b.pad_kind)
 
 
 if __name__ == "__main__":

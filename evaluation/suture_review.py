@@ -9,11 +9,11 @@ from evaluation.suture_setup import Setup, opposite_role
 
 
 def review(folder):
-    audit = json.loads((folder / "audit.json").read_text())
+    audit = json.loads((folder / "audit.json").read_text(encoding="utf-8"))
     if not audit["passed"]:
         raise ValueError("Review requires an audited run")
     chapters = {}
-    with (folder / "steps.jsonl").open() as f:
+    with (folder / "steps.jsonl").open(encoding="utf-8") as f:
         for s in map(json.loads, f):
             chapters.setdefault(s["command_phase"], s["step"])
     buttons = [
@@ -49,7 +49,7 @@ def review(folder):
         <dt>穿越点最大偏差</dt><dd>{max(record["planned_error_mm"]):.3f} mm</dd>
         <dt>针尾过孔最大偏差</dt><dd>{max(record["tail_error_mm"]):.3f} mm</dd></dl></article>""")
     pairs = []
-    obs = json.loads((folder / "observations.json").read_text())
+    obs = json.loads((folder / "observations.json").read_text(encoding="utf-8"))
     for m in obs:
         name = f"{m['step']:05}-stereo.png"
         if not (folder / name).is_file():
@@ -127,7 +127,7 @@ v.ontimeupdate=()=>{
 };
 </script></html>"""
     )
-    (folder / "review.html").write_text(html, encoding="utf-8")
+    (folder / "review.html").write_text(html, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

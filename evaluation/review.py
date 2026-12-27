@@ -78,8 +78,8 @@ show(frames.findIndex(f=>f.phase==="Receive"));
 
 def review(path, out):
     check = audit(path)
-    result = json.loads((path / "result.json").read_text())
-    rows = list(map(json.loads, (path / "steps.jsonl").open()))
+    result = json.loads((path / "result.json").read_text(encoding="utf-8"))
+    rows = list(map(json.loads, (path / "steps.jsonl").open(encoding="utf-8")))
     if result["stage"] not in ("s5", "s6"):
         raise ValueError("requires a coupon run")
     labels = {
@@ -145,7 +145,7 @@ def review(path, out):
         stats=stats,
         check=check,
     )
-    with out.open("x") as f:
+    with out.open("x", encoding="utf-8", newline="\n") as f:
         f.write(
             PAGE.replace(
                 "DATA",

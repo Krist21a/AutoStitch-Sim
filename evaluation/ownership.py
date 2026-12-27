@@ -30,11 +30,11 @@ def trace_arms(model, scene):
 
 
 def export(folder):
-    if not json.loads((folder / "audit.json").read_text())["passed"]:
+    if not json.loads((folder / "audit.json").read_text(encoding="utf-8"))["passed"]:
         raise ValueError("S7 audit required")
     cfg = Setup(folder)
     b = cfg.bench()
-    events = json.loads((folder / "audit.json").read_text())["rows"][0]
+    events = json.loads((folder / "audit.json").read_text(encoding="utf-8"))["rows"][0]
     steps = [
         round(np.mean(events[key]) / 16) * 16 for key in ("tip_steps", "tail_steps")
     ]
@@ -61,7 +61,7 @@ def export(folder):
     with (
         mj.Renderer(b.m, 900, 1600) as bench,
         mj.Renderer(b.m, 960, 1080) as sensor,
-        (folder / "steps.jsonl").open() as stream,
+        (folder / "steps.jsonl").open(encoding="utf-8") as stream,
     ):
         for row in map(json.loads, stream):
             wire = np.asarray(row["wire"])

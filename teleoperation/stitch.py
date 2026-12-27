@@ -78,7 +78,7 @@ class Stitch(VisualTransfer):
         r = np.linalg.norm(geometry()[2][0])
         self.target = self.origin + [-r, 0, 0]
         self.params = recipe = yaml.safe_load(
-            (ROOT / "configs/stitch.yaml").read_text()
+            (ROOT / "configs/stitch.yaml").read_text(encoding="utf-8")
         )
         self.sites, self.end_angle = arc_plan(
             self.origin, geometry()[2], self.b.pad.cfg, recipe

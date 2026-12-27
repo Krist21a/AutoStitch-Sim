@@ -26,9 +26,9 @@ def holes_from_run(folder=None):
     if folder is None:
         return np.vstack([nominal(o) for o in rows()])
     path = Path(folder)
-    meta = json.loads((path / "setup.json").read_text())
-    report = json.loads((path / "audit.json").read_text())
-    result = json.loads((path / "result.json").read_text())
+    meta = json.loads((path / "setup.json").read_text(encoding="utf-8"))
+    report = json.loads((path / "audit.json").read_text(encoding="utf-8"))
+    result = json.loads((path / "result.json").read_text(encoding="utf-8"))
     if not (
         meta["simulated"]
         and meta["scene"] == input_sha(SCENE)
@@ -41,7 +41,7 @@ def holes_from_run(folder=None):
     from evaluation.suture_setup import Setup
 
     if meta.get("dynamic_thread"):
-        line = json.loads((path / "thread.json").read_text())
+        line = json.loads((path / "thread.json").read_text(encoding="utf-8"))
         if not line["passed"] or line["ticks"] != report["ticks"]:
             raise ValueError("Failed exterior thread audit")
     return validate_holes(result["tails"], Setup(path).entry)
@@ -64,7 +64,10 @@ def validate_holes(points, entry):
 
 
 def profile(holes):
-    y0 = holes[5, 1]
+    return lip_profile(holes[5, 1])
+
+
+def lip_profile(y0):
     lip = np.empty((NY, 2))
     x = np.arange(-0.014, 0.014, 0.000025)
     for i in range(NY):
@@ -128,6 +131,15 @@ def ground(grid, x, y):
 
 @njit(cache=True)
 def obstacle(grid, lip, u, y0, x, y, buffer):
+    if len(lip) == 0:
+        # This grid already contains the current 3D deformation.
+        return max(
+            ground(grid, x, y),
+            ground(grid, x - buffer, y),
+            ground(grid, x + buffer, y),
+            ground(grid, x, y - buffer),
+            ground(grid, x, y + buffer),
+        )
     l, r, d = local(lip, u, y0, y)
     z = ground(grid, material_x(x, l, r, d), y)
     # A tube cannot fall through a gap narrower than its diameter.
@@ -198,8 +210,9 @@ def step_lips(lip, u, v, dt, grad, tension, external):
 @njit(cache=True)
 def press(p, old, w, edges, grid, lip, u, y0, skin, mu):
     n = 0
+    cutoff = 0.61095 if len(lip) else np.inf
     for i in edges:
-        if min(p[i, 2], p[i + 1, 2]) > 0.61095:
+        if min(p[i, 2], p[i + 1, 2]) > cutoff:
             continue
         if w[i] + w[i + 1] == 0:
             continue
@@ -216,7 +229,7 @@ def press(p, old, w, edges, grid, lip, u, y0, skin, mu):
             a = j / m
             b = 1 - a
             z = p[i, 2] * b + p[i + 1, 2] * a
-            if z > 0.61095:
+            if z > cutoff:
                 continue
             den = w[i] * b * b + w[i + 1] * a * a
             if den < 0.02:

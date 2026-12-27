@@ -26,9 +26,9 @@ def crossing(points, plane, descending):
 
 
 def audit(directory):
-    result = json.loads((directory / "result.json").read_text())
-    setup = json.loads((directory / "setup.json").read_text())
-    rows = list(map(json.loads, (directory / "steps.jsonl").open()))
+    result = json.loads((directory / "result.json").read_text(encoding="utf-8"))
+    setup = json.loads((directory / "setup.json").read_text(encoding="utf-8"))
+    rows = list(map(json.loads, (directory / "steps.jsonl").open(encoding="utf-8")))
     checks = []
 
     def check(value, name):
@@ -70,7 +70,9 @@ def audit(directory):
         )
     else:
         check(states[-1] == 2, "final receiver")
-        cfg = yaml.safe_load((ROOT / "configs/training.yaml").read_text())
+        cfg = yaml.safe_load(
+            (ROOT / "configs/training.yaml").read_text(encoding="utf-8")
+        )
         check(
             setup["source"]["configs/training.yaml"]
             == sha(ROOT / "configs/training.yaml"),

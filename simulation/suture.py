@@ -17,24 +17,61 @@ from .wound import Wound, height, line_nodes, rows
 class PadBench(TransferBench):
     driver = 1
 
+    def __init__(
+        self, config="configs/bench.yaml", *, layout="original", pad="original", finishing=False
+    ):
+        if pad not in ("original", "matched", "flex"):
+            raise ValueError("Unknown pad")
+        self.finishing = finishing
+        if finishing and (layout != "upright" or pad != "flex"):
+            raise ValueError("Finishing requires the upright flex bench")
+        self.pad_kind = pad
+        self.skin = None
+        if layout not in ("original", "upright"):
+            raise ValueError("Unknown S7 fixture")
+        self.layout = layout
+        super().__init__(config)
+
     def load_model(self, path):
+        upright = self.layout == "upright"
+        if upright:
+            from .upright import bind_ports, configure
+
+            configure(self)
         self.rows = rows()
         self.entry = self.sites[self.driver]
-        self.home, preload = ready(self.rows[0], self.driver, self.mounting)
+        self.home, preload = ready(
+            self.rows[0], self.driver, self.mounting, upright=self if upright else None
+        )
         self.experiment = dict(settings(), preload=preload)
+        if self.finishing:
+            self.experiment["return_tray"] = [.043 if self.entry else -.043,-.474,.585]
         self.needle = Needle(self.experiment)
         root = visual_model(path, self.experiment)
         self.decorate(root)
-        return mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        if self.pad_kind == "flex":
+            from .flexpad import embed_scene
+
+            embed_scene(root, mj.MjModel.from_xml_path(str(path)))
+        model = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        return bind_ports(self, model) if upright else model
 
     def decorate(self, root):
         world = root.find("worldbody")
         self.radius = RADIUS if self.mounting == INSTALLED else 0.00014
         self.anchor = self.rows[0] + [0.021 if self.entry else -0.021, -0.012, 0]
         self.anchor[2] = height(self.anchor[:2]) + self.radius
+        if self.finishing:
+            # Lift the starting cleat before threading so the tail can be
+            # approached from both sides. No anchor motion at handover.
+            self.anchor[2] += 0.016
+            node(world, "geom", name="stand_cleat_post", type="cylinder",
+                 size=".00042 .008", pos=vec(self.anchor - [0, 0, .0084]),
+                 rgba=".28 .34 .38 1")
         node(
             world,
             "geom",
+            name="stand_cleat" if self.finishing else "start_cleat",
             type="cylinder",
             size=".00065 .0004",
             pos=vec(self.anchor),
@@ -69,13 +106,38 @@ class PadBench(TransferBench):
         self.needle.reset()
         self.needle.last = jaw_poses(self)
         self.needle.advance(self.needle.last, 0.01)
+        if self.layout == "upright" and self.contacts.tolist() != [
+            self.driver == 0,
+            self.driver == 1,
+        ]:
+            raise ValueError("Preload did not establish a two-leaf grasp")
         self.show_needle()
-        self.pad = Wound()
+        if self.pad_kind == "flex":
+            from .flexpad import FlexWound, PadSkin
+
+            self.pad = FlexWound()
+            if self.skin is None:
+                self.skin = PadSkin(self.m, self.pad.soft)
+            self.skin.update(self.pad.soft)
+        elif self.pad_kind == "matched":
+            from .flexpad import FixedCutWound
+
+            self.pad = FixedCutWound()
+        else:
+            self.pad = Wound()
         self.pad.step(self.needle.pose, 0.01)
         self.thread = RunningThread(self) if self.mounting == INSTALLED else None
         self.strands = np.array([self.m.geom(f"strand{i}").id for i in range(256)])
         self.holes = np.array([self.m.geom(f"hole{i}").id for i in range(12)])
         self.draw_material()
+
+    def check_increment(self, q, dq):
+        reason = super().check_increment(q, dq)
+        if not reason and self.finishing:
+            slide = q[:, 6] + self.m.opt.timestep * dq[:, 6]
+            if np.any(slide > 0.154) or (self.entry == 0 and np.any(slide < 0.005)):
+                return "carriage guide"
+        return reason
 
     def advance_task(self, dt):
         if dt > 1.0e-9:
@@ -86,6 +148,8 @@ class PadBench(TransferBench):
         super().advance_task(dt)
         if dt > 1.0e-9:
             self.pad.step(self.needle.pose, dt)
+            if self.skin is not None:
+                self.skin.update(self.pad.soft)
             if self.thread is not None:
                 self.thread.step(self, dt)
         self.draw_material()

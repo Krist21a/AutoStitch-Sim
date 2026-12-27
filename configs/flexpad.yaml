@@ -1,0 +1,22 @@
+# Local support, SI. Uncalibrated pad in its supported rest frame.
+# X nodes are measured outwards from each margin as fractions of the bank.
+half_width_m: 0.026
+bank_fractions: [0, 0.21, 0.53, 1]
+y_offsets_m: [-0.023, -0.0175, -0.014, -0.0105, -0.007, -0.0035, 0, 0.0035, 0.007, 0.0105, 0.014, 0.0175, 0.023]
+depths_m: [0.006, 0.003, 0]
+young_pa: 105.0
+poisson: 0.28
+mass_per_bank_kg: 0.0035
+viscosity_s: 0.00045
+damping_ns_m: 0.025
+# Anisotropic support of each node, bottom layer to surface (x,y,z), N/m.
+foundation_n_m: [[0.012, 0.08, 3.6], [0, 0.025, 1.6], [0, 0.01, 0.5]]
+# Elastic contact between facing surface layers. Clearance is never clamped.
+wall_thickness_m: 0.00022
+wall_stiffness_n_m: 9.0
+max_step_s: 0.001
+tip_stiffness_n_m: 2.0
+# Sharp tip sliding in an opened channel. Original rigid comparison uses 0.85 mN.
+cut_drag_n: 0.00022
+# Number of 150 us thread substeps per partitioned force exchange.
+tie_exchange_steps: 20

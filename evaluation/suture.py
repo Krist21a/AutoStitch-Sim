@@ -21,10 +21,20 @@ from simulation.wound import endpoints
 from teleoperation.suture import RunningSuture
 
 
-def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
+def run(
+    out,
+    blind=False,
+    speed=2,
+    left_drive=False,
+    mounting=REFERENCE,
+    layout="original",
+    pad="original",
+    handoff=False,
+    finish=None,
+):
     out.mkdir(parents=True, exist_ok=False)
     source = {
-        str(p.relative_to(ROOT)): sha(p)
+        p.relative_to(ROOT).as_posix(): sha(p)
         for path in (
             "configs",
             "control",
@@ -37,13 +47,23 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
         for p in (ROOT / path).iterdir()
         if p.suffix in (".py", ".yaml")
     }
-    b = (LeftDriveBench if left_drive else PadBench)(CONFIGS[mounting])
+    b = (LeftDriveBench if left_drive else PadBench)(
+        CONFIGS[mounting], layout=layout, pad=pad, finishing=handoff
+    )
     ctrl = RunningSuture(b)
     rig = Rig(b)
+    from simulation.flexpad import parameters
+
     setup = dict(
         simulated=True,
+        finishing=handoff,
         driver="LR"[b.driver],
         mounting=b.mounting,
+        layout=b.layout,
+        pad=pad,
+        flex=parameters() if pad != "original" else None,
+        fixture=getattr(b, "fixture", None),
+        ports_m=[a["scene_port_m"] for a in b.arm_specs.values()],
         dynamic_thread=b.thread is not None,
         sites=b.sites,
         fit_disk=ctrl.vision.fit_disk,
@@ -60,13 +80,16 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
     )
     save(out / "setup.json", setup)
     obs = []
+    surfaces = []
     start = time.monotonic()
     problem = "control cycle limit"
     try:
-        with (out / "steps.jsonl").open("x") as f:
+        with (out / "steps.jsonl").open("x", encoding="utf-8", newline="\n") as f:
             for i in range(80000):
+                begin = time.perf_counter()
                 prior = ctrl.phase
                 msg = ctrl.update({70}, 0, speed)
+                tick_ms = (time.perf_counter() - begin) * 1000
                 if ctrl.pending:
                     pair = rig.pair()
                     if blind:
@@ -102,6 +125,7 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
                 row = dict(
                     step=i,
                     sim_s=b.d.time,
+                    control_ms=tick_ms,
                     command_phase=prior,
                     q=b.observe().tolist(),
                     dq=ctrl.c.prev.tolist(),
@@ -111,6 +135,16 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
                     rcm_mm=[1000 * actual(b, k)[1] for k in range(2)],
                     **ctrl.telemetry(),
                 )
+                if pad == "flex":
+                    soft = b.pad.soft
+                    surfaces.append(soft.delta.copy())
+                    row["pad3d"] = dict(
+                        peak_indent_mm=b.pad.peak * 1000,
+                        indent_mm=b.pad.depression * 1000,
+                        min_volume_ratio=float(soft.min_volume),
+                        min_bank_gap_mm=float(soft.min_gap * 1000),
+                        traction_n=b.pad.tip_force.tolist(),
+                    )
                 if b.thread is not None and (
                     i % 16 == 0 or ctrl.phase == "Done" or ctrl.fault
                 ):
@@ -134,6 +168,9 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
                 if msg or ctrl.fault or ctrl.phase == "Done":
                     problem = ctrl.fault or msg
                     break
+    except Exception as error:
+        problem = f"{type(error).__name__}: {error}"
+        raise
     finally:
         rig.close()
         save(
@@ -151,8 +188,19 @@ def run(out, blind=False, speed=2, left_drive=False, mounting=REFERENCE):
                 frames=len(obs),
             ),
         )
+        if pad == "flex":
+            np.savez_compressed(out / "surface.npz", delta=np.asarray(surfaces))
         np.save(out / "line.npy", b.line)
-    return not problem and ctrl.completed == len(b.rows)
+    ok = not problem and ctrl.completed == len(b.rows)
+    if ok and handoff:
+        from evaluation.handoff import snapshot
+
+        if ctrl.phase != "Done" or np.any(ctrl.c.prev):
+            raise ValueError("Unsettled handover")
+        np.savez_compressed(out / "handoff.npz", **snapshot(b))
+        if finish is not None:
+            return finish(b, ctrl.c)
+    return ok
 
 
 if __name__ == "__main__":
@@ -162,6 +210,9 @@ if __name__ == "__main__":
     p.add_argument("--speed", type=int, default=2, choices=(1, 2))
     p.add_argument("--left-drive", action="store_true")
     p.add_argument("--installed", action="store_true")
+    p.add_argument("--layout", choices=("original", "upright"), default="original")
+    p.add_argument("--pad", choices=("original", "matched", "flex"), default="original")
+    p.add_argument("--handoff", action="store_true")
     args = p.parse_args()
     raise SystemExit(
         0
@@ -170,7 +221,10 @@ if __name__ == "__main__":
             args.blind,
             args.speed,
             args.left_drive,
-            INSTALLED if args.installed else REFERENCE,
+            INSTALLED if args.installed or args.layout == "upright" else REFERENCE,
+            args.layout,
+            args.pad,
+            args.handoff,
         )
         else 1
     )

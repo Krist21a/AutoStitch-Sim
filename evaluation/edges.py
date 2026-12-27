@@ -120,7 +120,7 @@ if __name__ == "__main__":
     p = Path("runs/s2") / f"edges-{time.time_ns()}.jsonl"
     print(p, flush=True)
     failed = []
-    with p.open("x") as f:
+    with p.open("x", encoding="utf-8", newline="\n") as f:
 
         def save(tag, i, ok, info):
             print(json.dumps([tag, i, bool(ok), info]), file=f)

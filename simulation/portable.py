@@ -18,7 +18,7 @@ MODELS = {"ur5e_negative_x": "installed.xml", "scene_only": "reference.xml"}
 def verify(folder=DIR):
     """Fail on partial downloads, renamed dependencies or escaped mesh paths."""
     manifest = folder / "manifest.json"
-    info = json.loads(manifest.read_text())
+    info = json.loads(manifest.read_text(encoding="utf-8"))
     if info["format"] != 1:
         raise ValueError("Unsupported AutoStitch scene version")
     names = {"workpiece.npz", "mechanism.json", *MODELS.values()}
@@ -52,7 +52,7 @@ def model_path(config):
 def mechanism():
     verify()
     # layout() adjusts the fixed stations of its own copy on each call.
-    return json.loads((DIR / "mechanism.json").read_text())
+    return json.loads((DIR / "mechanism.json").read_text(encoding="utf-8"))
 
 
 def arrays(*keys):

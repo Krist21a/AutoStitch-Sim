@@ -126,7 +126,7 @@ def add_workspace(w, assets):
             )
 
     # Match the order in VisionCycle/launch.lua by alias, not serialization order.
-    rows = np.loadtxt(asset(CAM), delimiter=",")
+    rows = np.loadtxt(asset(CAM), delimiter=",", encoding="utf-8")
     for eye, row in zip(EYES, rows, strict=True):
         (width, height), (_, angle, near, far), world = scene.eye(eye)
         if not (
@@ -240,7 +240,9 @@ def generate(cfg, folder=OUT):
                 (folder / (name + ext)).write_text(
                     trimesh.exchange.obj.export_obj(
                         g, include_texture=False, include_color=False
-                    )
+                    ),
+                    encoding="utf-8",
+                    newline="\n",
                 )
             else:
                 g.export(folder / (name + ext))
@@ -459,8 +461,10 @@ def generate(cfg, folder=OUT):
             rgba="1 .48 .04 1",
             group=4,
         )
-    (folder / "mesh.json").write_text(json.dumps(report))
-    E.ElementTree(xml).write(folder / "bench.xml")
+    (folder / "mesh.json").write_text(
+        json.dumps(report), encoding="utf-8", newline="\n"
+    )
+    E.ElementTree(xml).write(folder / "bench.xml", encoding="utf-8")
     return folder / "bench.xml"
 
 
@@ -469,6 +473,12 @@ if __name__ == "__main__":
 
     print(
         mujoco.MjModel.from_xml_path(
-            str(generate(yaml.safe_load((ROOT / "configs/bench.yaml").read_text())))
+            str(
+                generate(
+                    yaml.safe_load(
+                        (ROOT / "configs/bench.yaml").read_text(encoding="utf-8")
+                    )
+                )
+            )
         ).ngeom
     )

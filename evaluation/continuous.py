@@ -1,16 +1,18 @@
 """Fixed 10 s bimanual trajectories with translation, orientation and grip."""
 
 import json
-import multiprocessing as mp
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
-from .run import Backend, Path, Servo, actual, error, interpolate
+from .parallel import run_pool, worker_backend
+from .run import Servo, actual, error, interpolate
 
 
-def one(index):
+def one(index, *, out):
+    b = worker_backend()
     b.reset()
     rng = np.random.default_rng(np.random.SeedSequence([260909, 10, index]))
     initial = [actual(b, i)[0] for i in (0, 1)]
@@ -73,17 +75,17 @@ def one(index):
         worst=worst.tolist(),
         ok=bool(len(trace) == 1000 and np.all(worst[:, :3] <= [0.2, 0.5, 0.1])),
     )
-    (out / f"{index}.json").write_text(json.dumps(result))
+    (out / f"{index}.json").write_text(
+        json.dumps(result), encoding="utf-8", newline="\n"
+    )
     print(result, flush=True)
     return result["ok"]
 
 
 if __name__ == "__main__":
     out = Path("runs/s2") / ("continuous-" + str(time.time_ns()))
-    out.mkdir()
+    out.mkdir(parents=True)
     print(out, flush=True)
-    b = Backend()
-    with mp.get_context("fork").Pool(6) as pool:
-        passed = pool.map(one, range(40), chunksize=1)
+    passed = run_pool(one, range(40), out, 6, chunksize=1)
     if not all(passed):
         sys.exit(1)

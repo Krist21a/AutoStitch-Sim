@@ -49,7 +49,7 @@ else:
             ("assets/adapter/", "assets/endowrist/", "assets/ur_description/")
         )
     }
-    for line in (B / "SHA256SUMS").read_text().splitlines():
+    for line in (B / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
         h, name = line.split(maxsplit=1)
         if name in (
             "calibration/scene_reference.json",
@@ -77,7 +77,7 @@ def baseline():
         from .portable import mechanism
 
         return mechanism()
-    return json.loads(asset(BASELINE).read_text())
+    return json.loads(asset(BASELINE).read_text(encoding="utf-8"))
 
 
 def camera_rows():
@@ -88,7 +88,7 @@ def camera_rows():
         return eyes(DIR / "installed.xml")
     import numpy as np
 
-    return np.loadtxt(asset(CAM), delimiter=",")
+    return np.loadtxt(asset(CAM), delimiter=",", encoding="utf-8")
 
 
 def input_sha(name):

@@ -13,6 +13,7 @@ from .closure import (
     step_lips,
 )
 from .filament import solve
+from .closure import ground
 from .running_thread import REEL_LENGTH
 from .wound import surface
 
@@ -77,13 +78,18 @@ def hands(t, b, turn):
 
 
 @njit(cache=True)
-def boundary(port, t, turn):
+def boundary(port, t, turn, collars=None):
     root = np.empty((2, 3))
     root[0] = port[11]
     root[1] = port[0]
-    root[:, 2] = SEAT
+    if collars is None:
+        root[:, 2] = SEAT
+    else:
+        root[0, 2] = collars[11, 2]
+        root[1, 2] = collars[0, 2]
     center = (root[0] + root[1]) * 0.5
     d = root[1] - center
+    d[2] = 0.0
     b = np.sqrt(d @ d)
     d /= b
     a, bp = hands(t, b, turn)
@@ -97,19 +103,24 @@ def boundary(port, t, turn):
 
 
 @njit(cache=True)
-def bridges(port, p, old):
+def bridges(port, p, old, collars=None):
+    parts = len(p) // 2 - N - 1
     for a in range(2):
         j = 3 + 4 * a
-        for i in range(BRIDGES + 1):
-            k = N * 2 + a * (BRIDGES + 1) + i
-            v = i / BRIDGES
+        for i in range(parts + 1):
+            k = N * 2 + a * (parts + 1) + i
+            v = i / parts
             old[k] = p[k]
             p[k] = (1 - v) * port[j] + v * port[j + 1]
-            p[k, 2] = SEAT
+            if collars is None:
+                p[k, 2] = SEAT
+            else:
+                p[k, 2] = (1 - v) * collars[j, 2] + v * collars[j + 1, 2]
 
 
 @njit(cache=True)
 def indices(n, rest, w, released):
+    parts = len(w) // 2 - N - 1
     count = n[0] + n[1]
     edges = np.empty(count, dtype=np.int64)
     points = np.empty(count + 2, dtype=np.int64)
@@ -127,11 +138,11 @@ def indices(n, rest, w, released):
         points[first + k + n[k]] = a + n[k]
         if released:
             w[a + n[k]] = 1.0
-    all_edges = np.empty(count + 2 * BRIDGES, dtype=np.int64)
+    all_edges = np.empty(count + 2 * parts, dtype=np.int64)
     all_edges[:count] = edges
     for a in range(2):
-        for i in range(BRIDGES):
-            all_edges[count + a * BRIDGES + i] = 2 * N + a * (BRIDGES + 1) + i
+        for i in range(parts):
+            all_edges[count + a * parts + i] = 2 * N + a * (parts + 1) + i
     return edges, points, all_edges
 
 
@@ -173,6 +184,79 @@ def refill(p, old, n, k, amount, root):
 
 
 @njit(cache=True)
+def support_bridges(p, grid):
+    """Taut-string obstacle solve on each moving bridge in its vertical plane.
+
+    The minimum-length path over nodal obstacles is their upper concave
+    envelope. Bounds include the interior of every edge, not just its ends.
+    """
+    n = len(p) // 2 - N - 1
+    hull = np.empty(n + 1, np.int64)
+    lower = np.zeros(n + 1)
+    contacts = 0
+    for side in range(2):
+        base = 2 * N + side * (n + 1)
+        lower[:] = 0
+        for k in range(n):
+            i = base + k
+            dx = p[i + 1, 0] - p[i, 0]
+            dy = p[i + 1, 1] - p[i, 1]
+            m = max(1, int(np.ceil(np.sqrt(dx * dx + dy * dy) / 0.00005)))
+            for j in range(m + 1):
+                t = j / m
+                x = p[i, 0] + t * dx
+                y = p[i, 1] + t * dy
+                z = (1 - t) * p[i, 2] + t * p[i + 1, 2]
+                # Keep a solver shell outside the physical thread radius.
+                minimum = ground(grid, x, y) + RADIUS + 0.000025
+                if minimum <= z:
+                    continue
+                contacts += 1
+                if k == 0:
+                    if t > 0:
+                        lower[1] = max(lower[1], (minimum - z) / t)
+                elif k == n - 1:
+                    if t < 1:
+                        lower[n - 1] = max(lower[n - 1], (minimum - z) / (1 - t))
+                else:
+                    lower[k] = max(lower[k], minimum - z)
+                    lower[k + 1] = max(lower[k + 1], minimum - z)
+        if lower.max() == 0:
+            continue
+        size = 0
+        for k in range(n + 1):
+            while size >= 2:
+                a, b = hull[size - 2], hull[size - 1]
+                if (lower[b] - lower[a]) * (k - b) > (lower[k] - lower[b]) * (b - a):
+                    break
+                size -= 1
+            hull[size] = k
+            size += 1
+        for j in range(1, size):
+            a, b = hull[j - 1], hull[j]
+            for k in range(a + 1, b + 1):
+                p[base + k, 2] += lower[a] + (lower[b] - lower[a]) * (k - a) / (b - a)
+    return contacts
+
+
+@njit(cache=True)
+def skin_gap(p, edges, grid):
+    """Include the bridges and pinned endpoints in the post-solve check."""
+    gap = 1.0
+    for i in edges:
+        dx = p[i + 1, 0] - p[i, 0]
+        dy = p[i + 1, 1] - p[i, 1]
+        n = max(1, int(np.ceil(np.sqrt(dx * dx + dy * dy) / 0.0001)))
+        for j in range(n + 1):
+            f = j / n
+            x = p[i, 0] + f * dx
+            y = p[i, 1] + f * dy
+            z = p[i, 2] + f * (p[i + 1, 2] - p[i, 2])
+            gap = min(gap, z - ground(grid, x, y) - RADIUS)
+    return gap
+
+
+@njit(cache=True)
 def evolve(
     h,
     lip,
@@ -198,6 +282,10 @@ def evolve(
     iters,
     stress,
     cinch,
+    collars,
+    exchange,
+    previous,
+    block,
 ):
     grad = np.zeros(NY)
     external = grad.copy()
@@ -208,28 +296,58 @@ def evolve(
     collisions = 0
     for tick in range(begin + 1, begin + steps + 1):
         t = tick * DT - PULL
-        length = route(h, lip, u, port, grad)
+        if not len(collars):
+            length = route(h, lip, u, port, grad)
+        else:
+            length = stat[7]
         T = max(0.0, 0.26 * (length / stat[0] - 1.0))
         if T > 0.03:
             raise ValueError("Excessive tension in channel")
-        external[:] = 0.0
-        for k in range(2):
-            j = k * N
-            d = p[j + 1] - p[j]
-            external[MID + 3 - 6 * k] += (
-                max(0.0, forces[j])
-                * d[0]
-                * np.sign(h[0, 0] - h[11, 0])
-                * (1.0 - 2 * k)
-                / max(1.0e-12, np.sqrt(d @ d))
-            )
-        if t > DROP + 1.2 and stress:
-            gain = max(0.0, min(1.0, (t - DROP - 1.2) / 0.4, (DROP + 3.2 - t) / 0.4))
-            for row in (MID - 3, MID, MID + 3):
-                external[row] -= gain * stress
-        step_lips(lip, u, v, DT, grad, T, external)
-        root, grip = boundary(port, t, turn)
-        bridges(port, p, old)
+        if not len(exchange):
+            external[:] = 0.0
+            for k in range(2):
+                j = k * N
+                d = p[j + 1] - p[j]
+                external[MID + 3 - 6 * k] += (
+                    max(0.0, forces[j])
+                    * d[0]
+                    * np.sign(h[0, 0] - h[11, 0])
+                    * (1.0 - 2 * k)
+                    / max(1.0e-12, np.sqrt(d @ d))
+                )
+            if t > DROP + 1.2 and stress:
+                gain = max(
+                    0.0, min(1.0, (t - DROP - 1.2) / 0.4, (DROP + 3.2 - t) / 0.4)
+                )
+                for row in (MID - 3, MID, MID + 3):
+                    external[row] -= gain * stress
+            step_lips(lip, u, v, DT, grad, T, external)
+        else:
+            # Accumulate the actual channel tension and standing strand loads
+            # over the filament substeps, with no prescribed lip displacement.
+            exchange[0, 0] += T
+            if t > DROP + 1.2 and stress:
+                exchange[0, 1] += stress * max(
+                    0.0, min(1.0, (t - DROP - 1.2) / 0.4, (DROP + 3.2 - t) / 0.4)
+                )
+            for k in range(2):
+                a = k * N
+                direction = p[a + 1] - p[a]
+                exchange[k + 1] += (
+                    max(0.0, forces[a])
+                    * direction
+                    / max(1e-12, np.sqrt(direction @ direction))
+                )
+        if len(previous):
+            # Interpolate the moving material boundary over the subcycle.
+            # Instantaneous jumps at an eyelet would inject filament energy.
+            previous += (collars - previous) / (block - (tick - 1) % block)
+            root, grip = boundary(previous, t, turn, previous)
+            bridges(previous, p, old, previous)
+            collisions += support_bridges(p, grid)
+        else:
+            root, grip = boundary(port, t, turn)
+            bridges(port, p, old)
         changed = False
         if t > DROP and not released:
             released = True
@@ -299,6 +417,19 @@ def evolve(
             u,
             h[5, 1],
         )
+        if len(exchange):
+            clearance = skin_gap(p, all_edges, grid)
+            exchange[0, 2] = min(exchange[0, 2], clearance)
+            if clearance < 0 or mind < 2 * RADIUS:
+                print(
+                    "negative substep",
+                    tick,
+                    "skin m",
+                    clearance,
+                    "self m",
+                    mind - 2 * RADIUS,
+                )
+                raise ValueError("Negative flex thread gap at substep " + str(tick))
         forces[:] = f
         if not np.isfinite(eps + T + mind + f[0]):
             raise ValueError("Nonfinite dynamics")
@@ -309,6 +440,11 @@ def evolve(
         stat[2] = inter
         stat[7] = length
     return smallest, strain, collisions
+
+
+def from_running(bench, cfg=None):
+    """Use the existing material and volume, never the standalone feeders."""
+    return bench.thread.finish(bench, cfg)
 
 
 class Tie:
@@ -382,6 +518,10 @@ class Tie:
             self.ticks,
             steps,
             *self.params,
+            self.port[:0],
+            self.port[:0],
+            self.port[:0],
+            1,
         )
         self.ticks += steps
         if self.reserve() < 0:

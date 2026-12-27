@@ -17,6 +17,7 @@ from simulation.closure import holes_from_run, validate_holes
 from simulation.sources import PORTABLE, ROOT, sha
 from simulation.tie import DROP, DT, END, PULL, Tie
 from simulation.tie_view import Patch
+from simulation.flex_tie import FlexTie
 
 W, H = 1600, 900
 DEFAULT = ROOT / "runs/installed/right"
@@ -127,7 +128,14 @@ def render(window, patch, data, info, zoom, run=False, export=False, fault=""):
     w, h = round(W * scale), round(H * scale)
     x, y = (width - w) // 2, (height - h) // 2
     t = data["ticks"] * DT
-    patch.prepare(data["p"], data["n"], data["port"], data["u"], t <= PULL + DROP)
+    patch.prepare(
+        data["p"],
+        data["n"],
+        data["port"],
+        data["u"],
+        t <= PULL + DROP,
+        data.get("nodes"),
+    )
     gl.glClearColor(0.063, 0.118, 0.165, 1.0)
     gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
     for k in (0, 1):
@@ -145,6 +153,8 @@ def render(window, patch, data, info, zoom, run=False, export=False, fault=""):
     gl.glDisable(gl.GL_LIGHTING)
     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1)
     desc = "S7 三针过孔" if info["s7_result_sha256"] else "标称三针过孔"
+    if patch.soft is not None:
+        desc += " · 三维软垫"
     bar = labels(
         t,
         data["gap"],
@@ -187,10 +197,10 @@ def target(samples):
 
 
 def export_movie(window, folder, preview):
-    info = json.loads((folder / "setup.json").read_text())
+    info = json.loads((folder / "setup.json").read_text(encoding="utf-8"))
     if not info["complete"] or sha(folder / "state.npz") != info["state_sha256"]:
         raise ValueError("Only completed trials can be exported")
-    audit = json.loads((folder / "audit.json").read_text())
+    audit = json.loads((folder / "audit.json").read_text(encoding="utf-8"))
     if not (
         audit["completed"]
         and audit["release_verified"]
@@ -207,7 +217,14 @@ def export_movie(window, folder, preview):
         raise RuntimeError("Unexpected film size")
     with np.load(folder / "state.npz") as f:
         a = {k: f[k] for k in f}
-    patch = Patch(Tie(a["h"]))
+    if info.get("pad") == "flex":
+        if not audit.get("passed"):
+            raise ValueError("Flex audit required before export")
+        patch = Patch(FlexTie(a["h"]))
+        if patch.soft.cfg != info["flex"]:
+            raise ValueError("Changed pad configuration")
+    else:
+        patch = Patch(Tie(a["h"]))
     msaa = target(4)
     single = target(0)
     rate = 1 / (info["stride"] * info["dt_s"])
@@ -255,7 +272,11 @@ def export_movie(window, folder, preview):
             render(
                 window,
                 patch,
-                {k: v[i] for k, v in a.items() if k not in ("h", "lip")},
+                {
+                    k: v[i]
+                    for k, v in a.items()
+                    if k not in ("h", "lip", "physics_ms", "pad_checks")
+                },
                 info,
                 2.1,
                 export=True,
@@ -294,7 +315,8 @@ def interactive(window, args, live=None):
     load = args.stress
 
     def reset():
-        return Tie(
+        kind = FlexTie if args.pad == "flex" else Tie
+        return kind(
             holes,
             mu=args.mu,
             stress=0.004 if load else 0.0,
@@ -342,11 +364,26 @@ def interactive(window, args, live=None):
     glfw.set_framebuffer_size_callback(window, repaint)
     glfw.set_window_refresh_callback(window, repaint)
     start = time.monotonic()
+    times = []
+    trace = getattr(args, "timing", None)
+    if trace is not None:
+        trace.mkdir(parents=True, exist_ok=False)
     while not glfw.window_should_close(window):
+        frame_start = time.perf_counter()
+        stepping = (running or once) and not fault
         limit = round((20.25 if load else END) / DT)
         if (running or once) and not fault and b.ticks < limit:
             try:
-                b.checked_advance(STRIDE)
+                # Equal physics duration for A/B window timing. A manual
+                # single-step still advances one 30 ms recording interval.
+                count = (
+                    STRIDE
+                    if once
+                    else (
+                        b.interval if args.pad == "flex" else (20 if trace else STRIDE)
+                    )
+                )
+                b.checked_advance(min(count, limit - b.ticks))
             except (ValueError, RuntimeError) as e:
                 fault = str(e)
                 print(f"Stopped after {b.ticks} valid steps: {fault}", flush=True)
@@ -367,9 +404,20 @@ def interactive(window, args, live=None):
                 u=b.u,
                 gap=b.gap(),
                 stat=b.stat,
+                nodes=b.soft.nodes if args.pad == "flex" else None,
             )
             render(window, patch, data, info, zoom, running, fault=fault)
+            if trace is not None and len(times) == 10:
+                width, height = glfw.get_framebuffer_size(window)
+                pixels = gl.glReadPixels(
+                    0, 0, width, height, gl.GL_RGB, gl.GL_UNSIGNED_BYTE
+                )
+                Image.frombytes("RGB", (width, height), pixels).transpose(
+                    Image.Transpose.FLIP_TOP_BOTTOM
+                ).save(trace / "window.png")
             glfw.swap_buffers(window)
+            if trace is not None and stepping:
+                times.append((b.ticks, 1000 * (time.perf_counter() - frame_start)))
             dirty = False
         if args.seconds and time.monotonic() - start >= args.seconds:
             break
@@ -377,6 +425,20 @@ def interactive(window, args, live=None):
             glfw.poll_events()
         else:
             glfw.wait_events_timeout(0.1)
+    if trace is not None:
+        (trace / "frames.json").write_text(
+            json.dumps(
+                dict(
+                    pad=args.pad,
+                    fault=fault,
+                    frames=times,
+                    elapsed_s=time.monotonic() - start,
+                )
+            )
+            + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     print("ticks", b.ticks, "gap_mm", b.gap() * 1000, "fault", fault, flush=True)
 
 
@@ -396,15 +458,20 @@ def main():
     )
     parser.add_argument("--turn", type=float, choices=(-3.0, -5.0, 3.0), default=-3.0)
     parser.add_argument("--iterations", type=int, choices=(36, 54, 72), default=36)
+    parser.add_argument("--pad", choices=("original", "flex"), default="original")
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--seconds", type=float, default=0.0)
+    parser.add_argument(
+        "--timing", type=Path, help="Save interactive frame timings to a new folder"
+    )
     launch(parser.parse_args())
 
 
-def resume(holes):
+def resume(holes, pad="original"):
     launch(
         argparse.Namespace(
             seconds=0,
+            pad=pad,
             mu=0.40,
             turn=-3.0,
             iterations=36,
@@ -425,7 +492,9 @@ def launch(args, live=None):
         glfw.window_hint(glfw.VISIBLE, not args.export)
         glfw.window_hint(glfw.SAMPLES, 4)
         size = (W, H) if args.export else (1280, 720)
-        window = glfw.create_window(*size, "AutoStitch | S8 contact", None, None)
+        window = glfw.create_window(
+            *size, "AutoStitch | S8 contact | " + args.pad, None, None
+        )
         if not window:
             raise RuntimeError("Failed to create GL window")
         glfw.make_context_current(window)

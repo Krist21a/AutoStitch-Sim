@@ -62,7 +62,7 @@ def _filament(p, old, anchor, ds, h, weight, compliance, floor, holes):
 class Training:
     def __init__(self, cfg=None):
         self.cfg = c = cfg or yaml.safe_load(
-            (ROOT / "configs/training.yaml").read_text()
+            (ROOT / "configs/training.yaml").read_text(encoding="utf-8")
         )
         self.planes = np.asarray(c["planes_y"])
         self.grid = np.zeros((2, NX, NZ, 3))

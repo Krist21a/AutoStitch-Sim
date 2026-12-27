@@ -8,7 +8,6 @@ import numpy as np
 from numba import njit
 
 from evaluation.suture_setup import Setup
-from simulation.backend import Backend
 from simulation.wound import STEP, XY, surface
 
 
@@ -34,7 +33,7 @@ def minimum(vertices, rot, offset, terrain, high, origin, step, best):
 
 
 def clearance(folder):
-    bench = Backend(Setup(folder).config)
+    bench = Setup(folder).robot()
     m, d = bench.m, bench.d
     mesh = []
     for side in "LR":
@@ -49,15 +48,21 @@ def clearance(folder):
             idx = g.dataid[0]
             start = m.mesh_vertadr[idx]
             mesh.append((g.id, m.mesh_vert[start : start + m.mesh_vertnum[idx]]))
-    grid = surface()[0]
-    high = grid.max()
+    from evaluation.flex_audit import RecordedSurface
+
+    skin = RecordedSurface(folder)
+    reference_high = surface()[0].max()
     best = np.full(len(mesh), np.inf)
     at = np.full(len(mesh), -1)
-    with (folder / "steps.jsonl").open() as f:
+    with (folder / "steps.jsonl").open(encoding="utf-8") as f:
         for count, line in enumerate(f, 1):
             if not line.endswith("\n"):
                 break
             item = json.loads(line)
+            grid = skin.grid(count - 1)
+            high = reference_high
+            if skin.pad is not None:
+                high += max(0.0, skin.deltas[count - 1, :, :, 2].max())
             bench.set(np.asarray(item["q"]))
             for i, (id_, vertices) in enumerate(mesh):
                 if d.geom_xpos[id_, 2] - m.geom_rbound[id_] >= high + best[i]:
@@ -88,6 +93,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     report = clearance(args.folder)
     text = json.dumps(report, indent=2, allow_nan=False)
-    (args.folder / "clearance.json").write_text(text + "\n")
+    (args.folder / "clearance.json").write_text(
+        text + "\n", encoding="utf-8", newline="\n"
+    )
     print(text)
     raise SystemExit(int(report["minimum_mm"] <= 0))

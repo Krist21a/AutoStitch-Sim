@@ -15,7 +15,7 @@ def render(folder):
     first, second = folder / "right", folder / "tie"
 
     def load(path):
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
 
     info = load(second / "setup.json")
     test = load(second / "audit.json")

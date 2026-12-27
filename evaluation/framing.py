@@ -58,7 +58,7 @@ def run(dst, speed, interrupt):
     b = Backend()
     controller = Teleop(b)
     jaws = JawVisibility(b)
-    rows = np.loadtxt(asset(CAM), delimiter=",")
+    rows = np.loadtxt(asset(CAM), delimiter=",", encoding="utf-8")
     scene = Scene(asset(SCENE).read_bytes())
     markers = np.stack([scene.world(f"Wound_R{i}")[:3, 3] for i in (1, 2, 3)])
     q0 = b.observe()
@@ -72,7 +72,7 @@ def run(dst, speed, interrupt):
     drift = 0.0
     stopped = None
     arrived = None
-    with (dst / "steps.jsonl").open("x") as log:
+    with (dst / "steps.jsonl").open("x", encoding="utf-8", newline="\n") as log:
         for i in range(2400):
             released = (interrupt and 260 <= i < 400) or arrived is not None
             msg = controller.update(set() if released else {ord("F")}, 0, speed)
@@ -144,7 +144,9 @@ def run(dst, speed, interrupt):
         initial=start,
         final=final,
     )
-    (dst / "result.json").write_text(json.dumps(report, indent=2))
+    (dst / "result.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8", newline="\n"
+    )
     print(json.dumps(report), flush=True)
     assert all(
         all(entry["center_match"]) and entry["projection_delta_px"] < 1e-6

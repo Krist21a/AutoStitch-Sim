@@ -3,7 +3,6 @@
 import argparse
 import json
 import platform
-import subprocess
 import time
 from pathlib import Path
 
@@ -12,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from evaluation.audit import audit
+from evaluation.revision import revision
 from evaluation.run import actual
 from perception.frame import capture
 from perception.render import Rig
@@ -26,14 +26,18 @@ STAGES = {c.stage: c for c in (Transfer, VisualTransfer, Mechanics, Stitch)}
 
 
 def save(p, data):
-    p.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    p.write_text(
+        json.dumps(data, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def run(args):
     out = args.out
     out.mkdir(exist_ok=False, parents=True)
     sources = {
-        str(p.relative_to(ROOT)): sha(p)
+        p.relative_to(ROOT).as_posix(): sha(p)
         for path in (
             "configs",
             "perception",
@@ -56,9 +60,7 @@ def run(args):
             python=platform.python_version(),
             mujoco=mj.__version__,
             numpy=np.__version__,
-            commit=subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-            ).strip(),
+            commit=revision(),
             inputs={
                 name: input_sha(name)
                 for name in (CAM, SCENE, "calibration/scene_reference.json")
@@ -86,7 +88,7 @@ def run(args):
     loads = []
     fail = "tick budget"
     try:
-        with (out / "steps.jsonl").open("x") as f:
+        with (out / "steps.jsonl").open("x", encoding="utf-8", newline="\n") as f:
             for step in range(22000):
                 prior = ctrl.phase
                 msg = ctrl.update({70}, 0, args.speed)

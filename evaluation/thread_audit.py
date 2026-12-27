@@ -10,7 +10,7 @@ from numba import njit
 from simulation.closure import ground
 from simulation.filament import nearest
 from simulation.running_thread import RADIUS, seat
-from simulation.wound import endpoints, surface
+from simulation.wound import endpoints
 
 
 @njit(cache=True)
@@ -59,14 +59,16 @@ def exterior(p, holes, g):
 
 
 def audit(folder):
-    result = json.loads((folder / "result.json").read_text())
-    g = surface()[0]
+    result = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    from evaluation.flex_audit import RecordedSurface
+
+    skin = RecordedSurface(folder)
     holes = np.asarray(result["tails"])
     data = []
     stats = []
     reserve = []
     tension = []
-    with (folder / "steps.jsonl").open() as f:
+    with (folder / "steps.jsonl").open(encoding="utf-8") as f:
         for i, row in enumerate(map(json.loads, f)):
             m = row["thread"]
             if row["step"] != i or not m:
@@ -76,6 +78,7 @@ def audit(folder):
             if "reserve_mm" in m:
                 reserve.append(m["reserve_mm"])
             if i % 16 == 0 or row["phase"] == "Done" or row["fault"]:
+                g = skin.grid(i)
                 p = np.array(row["filament_m"])
                 tail = endpoints(np.array(row["wire"]))[1]
                 if not np.isfinite(p).all() or np.linalg.norm(p[-1] - tail) > 1e-9:
@@ -111,7 +114,9 @@ def audit(folder):
         reserve_range_mm=[min(reserve), max(reserve)] if reserve else None,
     )
     (folder / "thread.json").write_text(
-        json.dumps(report, indent=2, allow_nan=False) + "\n"
+        json.dumps(report, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     return report
 
